@@ -44,7 +44,7 @@ path: health
 icon: mdi:heart-pulse
 type: sections
 max_columns: 3
-#theme: Life Dashboard
+theme: Life Dashboard
 header:
   layout: start
   badges_position: bottom

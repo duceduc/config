@@ -76,6 +76,8 @@ from .payload import (
 from .sleep import LAST_NIGHT_KEYS, sleep_nights, sleep_updates
 from .statistics import HistoryWriter
 from .statistics import async_remove_store as async_remove_history
+from .timeline import Timeline
+from .timeline import async_remove_store as async_remove_timeline
 from .workouts import (
     day_updates,
     identity,
@@ -154,6 +156,8 @@ class LifeDashboardData:
     writeback: WritebackManager | None = None
     #: The apps with a screen time sensor of their own; None only before setup finished.
     apps: AppRoster | None = None
+    #: The screen time per time slot of the last weeks; None only before setup finished.
+    timeline: Timeline | None = None
 
     def apply(self, update: SensorUpdate) -> bool:
         """Record an update, unless it describes a moment we are already past.
@@ -283,6 +287,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: LifeDashboardConfigEntry
     # stored table is what reseeds the ordering rule for them.
     if apps.latest is not None:
         entry.runtime_data.latest[KEY_SCREEN_TIME_APPS] = apps.latest
+    timeline = Timeline(hass, entry)
+    await timeline.async_load()
+    entry.runtime_data.timeline = timeline
 
     if history.available and (
         entry.data.get(CONF_TAKE_OVER)
@@ -317,12 +324,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: LifeDashboardConfigEntry
     async_publish_exercise(hass, entry)
     async_publish_sleep(hass, entry)
     async_publish_nutrition(hass, entry)
+    async_publish_timeline(hass, entry)
 
     @callback
     def _new_day(_now: datetime) -> None:
         async_publish_exercise(hass, entry)
         async_publish_nutrition(hass, entry)
         async_publish_day_totals(hass, entry)
+        async_publish_timeline(hass, entry)
 
     entry.async_on_unload(async_track_time_change(hass, _new_day, hour=0, minute=0, second=5))
     return True
@@ -433,6 +442,28 @@ def async_publish_sleep(
             async_dispatcher_send(hass, signal_update(entry.entry_id), update)
 
 
+@callback
+def async_publish_timeline(hass: HomeAssistant, entry: LifeDashboardConfigEntry) -> None:
+    """Send the screen time timeline as the kept slots and nights say, when that changed.
+
+    Not through the ordering rule, like the last-night sensors: it is read from a store
+    that already keeps the newest version of every day. It changes with a payload that
+    carries slots, with a night that came or went, since the older days keep only the
+    hours before a night, and at midnight, when a day leaves each of the two windows.
+    """
+    runtime = entry.runtime_data
+    if runtime.timeline is None:
+        return
+    update = runtime.timeline.update(
+        runtime.history.ledger.sleep if runtime.history is not None else {},
+        now=dt_util.utcnow(),
+        tz=dt_util.get_default_time_zone(),
+    )
+    if update is not None and runtime.latest.get(update.key) != update:
+        runtime.latest[update.key] = update
+        async_dispatcher_send(hass, signal_update(entry.entry_id), update)
+
+
 async def _async_prepare_history(hass: HomeAssistant, entry: LifeDashboardConfigEntry) -> None:
     """Take over a removed phone's history, bring 0.12's units over and count a night sent
     in several versions once, then take payloads.
@@ -477,17 +508,24 @@ async def async_unload_entry(hass: HomeAssistant, entry: LifeDashboardConfigEntr
         await writeback.async_flush()
     if (apps := entry.runtime_data.apps) is not None:
         await apps.async_flush()
+    if (timeline := entry.runtime_data.timeline) is not None:
+        await timeline.async_flush()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete what the entry stored, and the cloudhook, so no public URL stays alive.
 
-    The ledger, the queue for the phone and the app list are this phone's data and mean
-    nothing without the entry; the long-term statistics stay in the recorder, as they do
-    for any integration that is removed.
+    The ledger, the queue for the phone, the app list and the screen time per time slot
+    are this phone's data and mean nothing without the entry; the long-term statistics stay
+    in the recorder, as they do for any integration that is removed.
     """
-    for remove in (async_remove_history, async_remove_writeback, async_remove_apps):
+    for remove in (
+        async_remove_history,
+        async_remove_writeback,
+        async_remove_apps,
+        async_remove_timeline,
+    ):
         await remove(hass, entry)
     first_sync.async_synced(hass, entry)
     if not entry.data.get(CONF_CLOUDHOOK_URL) or "cloud" not in hass.config.components:
@@ -579,6 +617,7 @@ def _make_handler(entry: LifeDashboardConfigEntry):
                     if zero.key not in sent
                 )
             accepted = [update for update in updates if runtime.apply(update)]
+            slots_taken = runtime.timeline.async_take(data, now=now, tz=tz)
 
             _note_platform(hass, entry, data)
 
@@ -598,6 +637,8 @@ def _make_handler(entry: LifeDashboardConfigEntry):
                 async_publish_sleep(hass, entry, clear=True)
             if change is not None and set(change.day_keys) & set(NUTRITION_SENSORS.values()):
                 async_publish_nutrition(hass, entry)
+            if slots_taken or (change is not None and change.nights):
+                async_publish_timeline(hass, entry)
 
             # What the phone confirmed and refused, then what waits for it. Its own
             # try inside this one: a bug in the direction to the phone must not turn

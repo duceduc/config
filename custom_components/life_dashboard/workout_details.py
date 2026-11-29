@@ -31,6 +31,11 @@ Calories, distance and steps are never added up across apps: a phone and a watch
 both record the same walk. The workout's own app counts; when it wrote none, the one app
 with the most. Heart rate is an average, so every app's samples go in.
 
+An exercise record can also say what the session burned and covered itself, as `kcal` and
+`meters`: the phone's own figure for the session, counted once however many apps wrote the
+records. When it is there it goes before what the records add up to, for the active
+calories and for the distance with the pace or speed that follow from it.
+
 Nothing here imports from Home Assistant.
 """
 
@@ -67,6 +72,15 @@ NOT_A_SET: Final = frozenset({"39", "44"})
 #: At most this many exercises are listed for one workout.
 MAX_EXERCISES: Final = 20
 
+#: The most a session's own `kcal` and `meters` can say; above it the figure is not believed.
+MAX_SESSION_KCAL: Final = 100_000.0
+MAX_SESSION_METERS: Final = 10_000_000.0
+#: The fields of an exercise record that hold them, with the most each can say.
+SESSION_FIGURES: Final[dict[str, float]] = {
+    "kcal": MAX_SESSION_KCAL,
+    "meters": MAX_SESSION_METERS,
+}
+
 #: Every attribute the details can add, for a sensor that has to replace them.
 DETAIL_KEYS: Final[tuple[str, ...]] = (
     "active_calories",
@@ -93,6 +107,13 @@ def _number(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value) if math.isfinite(value) else None
+
+
+def session_amount(value: Any, limit: float) -> float | None:
+    """A session's own `kcal` or `meters`, or None when it says nothing that can be used:
+    no number, negative, zero (nothing was measured) or more than `limit`."""
+    amount = _number(value)
+    return amount if amount is not None and 0 < amount <= limit else None
 
 
 def _epoch(moment: datetime) -> int:
@@ -491,8 +512,35 @@ def _pace(minutes_per_km: float) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
+def _distance_details(meters: float, minutes: float, kind: str) -> dict[str, Any]:
+    """The distance, and for the kinds that have one the pace or speed it gives."""
+    details: dict[str, Any] = {"distance_km": round(meters / 1000, 2)}
+    if meters > 0 and minutes > 0:
+        km = meters / 1000
+        if kind in PACE_KINDS:
+            details["pace_min_per_km"] = round(minutes / km, 2)
+            details["pace"] = _pace(minutes / km)
+        elif kind in SPEED_KINDS:
+            details["speed_kmh"] = round(km / (minutes / 60), 1)
+    return details
+
+
+def session_figures(workout: Any) -> dict[str, Any]:
+    """The details the session's own `kcal` and `meters` give, without any other record."""
+    details: dict[str, Any] = {}
+    if workout.kcal is not None:
+        details["active_calories"] = round(workout.kcal)
+    if workout.meters is not None:
+        details.update(_distance_details(workout.meters, workout.minutes, workout.kind))
+    return details
+
+
 def workout_details(pool: dict[str, Any] | None, workout: Any) -> dict[str, Any]:
-    """The attributes a workout's records justify; a key without data is left out."""
+    """The attributes a workout's records justify; a key without data is left out.
+
+    What the session says itself goes first: its `kcal` for the active calories, its
+    `meters` for the distance and the pace or speed. Without them the records count.
+    """
     start, end = workout.start.timestamp(), workout.end.timestamp()
     add = (pool or {}).get("add", {})
     hr = (pool or {}).get(HEART_RATE, {})
@@ -503,23 +551,20 @@ def workout_details(pool: dict[str, Any] | None, workout: Any) -> dict[str, Any]
         series: _additive(add.get(series, {}), start, end, workout.source)
         for series in ADDITIVE_SERIES
     }
+    if workout.kcal is not None:
+        amounts["active_calories"] = workout.kcal
     for series in ("active_calories", "total_calories"):
         if amounts[series] is not None:
             details[series] = round(amounts[series])
 
-    meters = amounts["distance"]
+    meters = workout.meters
+    if meters is None:
+        meters = amounts["distance"]
     if meters is None and workout.lap_meters:
         meters = workout.lap_meters
-    if meters is not None:
-        details["distance_km"] = round(meters / 1000, 2)
     minutes = workout.minutes
-    if meters and meters > 0 and minutes > 0:
-        km = meters / 1000
-        if kind in PACE_KINDS:
-            details["pace_min_per_km"] = round(minutes / km, 2)
-            details["pace"] = _pace(minutes / km)
-        elif kind in SPEED_KINDS:
-            details["speed_kmh"] = round(km / (minutes / 60), 1)
+    if meters is not None:
+        details.update(_distance_details(meters, minutes, kind))
 
     if (heart_rate := _heart_rate(hr, start, end)) is not None:
         average, low, high = heart_rate
@@ -560,8 +605,12 @@ def summarize_exercise(record: dict[str, Any]) -> dict[str, Any]:
 
     laps and lap_meters (the sum of the laps that have a length); sets, the segments that
     are not a rest or a pause, with their repetitions, in total and per exercise type.
+    And the session's own `kcal` and `meters`, when they say something that can be used.
     """
     summary: dict[str, Any] = {}
+    for name, limit in SESSION_FIGURES.items():
+        if (amount := session_amount(record.get(name), limit)) is not None:
+            summary[name] = amount
     laps = record.get("laps")
     if isinstance(laps, list):
         valid = [lap for lap in laps if isinstance(lap, dict)]

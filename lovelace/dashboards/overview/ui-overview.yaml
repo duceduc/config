@@ -15,7 +15,7 @@ custom_header:
 
 #title: DS
 #icon: mdi:home
-background: "center / cover no-repeat url('/local/lovelace/wallpaper/midnight.jpg') fixed"
+#background: "center / cover no-repeat url('/local/lovelace/wallpaper/midnight.jpg') fixed"
 views:
   - !include data.yaml
   - !include climate.yaml

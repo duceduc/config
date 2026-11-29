@@ -67,6 +67,15 @@ _DAY_UNITS: dict[str, str] = {
     "distance": "km",
     "active_calories": "kcal",
     "total_calories": "kcal",
+    "floors_climbed": "floors",
+    "elevation_gained": "m",
+    "wheelchair_pushes": "pushes",
+    "time_in_daylight": "h",
+    "move_ring": "kcal",
+    "move_ring_time": "h",
+    "exercise_ring": "h",
+    # Hours with a minute of standing in them, as the phone counts them.
+    "stand_ring": "h",
     "sleep_minutes": "h",
     "exercise_minutes": "h",
     "mindfulness_minutes": "h",
@@ -93,6 +102,9 @@ _SCALED: dict[str, tuple[str, float]] = {
     "exercise_minutes": ("min", 1 / 60),
     "mindfulness_minutes": ("min", 1 / 60),
     "screen_time": ("min", 1 / 60),
+    "time_in_daylight": ("min", 1 / 60),
+    "move_ring_time": ("min", 1 / 60),
+    "exercise_ring": ("min", 1 / 60),
 }
 
 # Names for the keys whose own name would say the old unit.

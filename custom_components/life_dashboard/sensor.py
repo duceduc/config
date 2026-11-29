@@ -38,6 +38,7 @@ from .apps import app_unique_id
 from .const import DOMAIN, MANUFACTURER, MODEL
 from .payload import (
     KEY_SCREEN_TIME_APPS,
+    KEY_SCREEN_TIME_TIMELINE,
     SENSOR_SPECS,
     SensorSpec,
     SensorUpdate,
@@ -78,6 +79,10 @@ _PAYLOAD_ATTRIBUTES = frozenset(
         "duration_minutes",
         "type_code",
         "sessions",
+        # Walking steadiness, and the activity rings.
+        "classification",
+        "goal",
+        "paused",
         # The last-night sensors (sleep.py).
         "night",
         "stages",
@@ -124,6 +129,16 @@ async def async_setup_entry(
             AppScreenTimeSensor(entry, package, label) for package, label in apps.labels.items()
         )
 
+    # The timeline sensor is rebuilt from its store (timeline.py), so it restores nothing
+    # either: a phone has one once it sent slots, and keeps it.
+    timeline_id = f"{prefix}{KEY_SCREEN_TIME_TIMELINE}"
+    if entry.runtime_data.timeline.days or any(
+        registry_entry.unique_id == timeline_id
+        for registry_entry in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    ):
+        known.add(KEY_SCREEN_TIME_TIMELINE)
+        async_add_entities([ScreenTimeTimelineSensor(entry)])
+
     @callback
     def _new_key(update: SensorUpdate) -> None:
         """Add an entity the first time its data type shows up.
@@ -136,6 +151,10 @@ async def async_setup_entry(
                 async_add_entities(
                     AppScreenTimeSensor(entry, package, apps.labels[package]) for package in added
                 )
+            return
+        if update.key == KEY_SCREEN_TIME_TIMELINE and update.key not in known:
+            known.add(update.key)
+            async_add_entities([ScreenTimeTimelineSensor(entry)])
             return
         if update.key in known or update.key not in SENSOR_SPECS:
             return
@@ -339,3 +358,48 @@ class AppScreenTimeSensor(SensorEntity):
             "date": update.attributes.get("date"),
             "week_minutes": row["week_minutes"] if row else 0,
         }
+
+
+class ScreenTimeTimelineSensor(SensorEntity):
+    """When the phone was in use: the slots of the last weeks, for a card to draw.
+
+    The state is the start of the newest slot with use, so the sensor moves when there is
+    something new to read. What a card reads is in the attributes, which can be tens of
+    kilobytes and are therefore kept out of the recorder; the store in timeline.py is
+    what remembers them, so the sensor is not a RestoreSensor either.
+    """
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = KEY_SCREEN_TIME_TIMELINE
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _unrecorded_attributes = frozenset({"slot_minutes", "since", "slots"})
+
+    def __init__(self, entry: LifeDashboardConfigEntry) -> None:
+        """Set up the one timeline sensor of a phone."""
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_{KEY_SCREEN_TIME_TIMELINE}"
+        self._attr_device_info = _device_info(entry)
+
+    async def async_added_to_hass(self) -> None:
+        """Take the timeline there is, also one built from the store after a restart."""
+        await super().async_added_to_hass()
+        if (held := self._entry.runtime_data.latest.get(KEY_SCREEN_TIME_TIMELINE)) is not None:
+            self._apply(held)
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_update(self._entry.entry_id), self._handle_update
+            )
+        )
+
+    @callback
+    def _handle_update(self, update: SensorUpdate) -> None:
+        if update.key != KEY_SCREEN_TIME_TIMELINE:
+            return
+        self._apply(update)
+        self.async_write_ha_state()
+
+    @callback
+    def _apply(self, update: SensorUpdate) -> None:
+        self._attr_native_value = update.value
+        self._attr_extra_state_attributes = dict(update.attributes)

@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any, Final
 
-from .payload import is_own_record, parse_instant
+from .payload import ACTIVITY_RINGS, is_own_record, parse_instant
 from .sleep import (
     NIGHT_STATISTICS,
     SLEEP_SESSIONS,
@@ -54,6 +54,20 @@ DAILY_TOTAL_KEYS: Final[dict[str, str]] = {
     "distance": "distance_meters",
     "active_calories": "active_calories",
     "total_calories": "total_calories",
+    "floors_climbed": "floors_climbed",
+    "elevation_gained": "elevation_gained_meters",
+    "wheelchair_pushes": "wheelchair_pushes",
+    "time_in_daylight": "time_in_daylight_minutes",
+}
+
+# The iPhone's activity rings, one item per day under `activity_rings`. A day that changed
+# comes again and replaces itself by its date, exactly like a day total. Move is in kcal,
+# or in minutes for someone whose Move ring counts time.
+RING_KEYS: Final[dict[str, str]] = {
+    "move_ring": "move_kcal",
+    "move_ring_time": "move_minutes",
+    "exercise_ring": "exercise_minutes",
+    "stand_ring": "stand_hours",
 }
 
 
@@ -119,6 +133,18 @@ MEASURED_SERIES: Final[tuple[MeasuredSeries, ...]] = (
     MeasuredSeries("basal_metabolic_rate", "basal_metabolic_rate", "kilocalories_per_day"),
     MeasuredSeries("vo2_max", "vo2_max", "vo2_ml_per_min_per_kg"),
     MeasuredSeries("height", "height", "meters"),
+    MeasuredSeries("power", "power", "watts"),
+    MeasuredSeries("cycling_pedaling_cadence", "cycling_pedaling_cadence", "rpm"),
+    MeasuredSeries("steps_cadence", "steps_cadence", "steps_per_minute"),
+    # The iPhone's own measures cover a stretch of time, and count in the hour it ended.
+    MeasuredSeries("walking_speed", "walking_speed", "meters_per_second", "end_time"),
+    MeasuredSeries("walking_step_length", "walking_step_length", "meters", "end_time"),
+    MeasuredSeries("walking_asymmetry", "walking_asymmetry", "percentage", "end_time"),
+    MeasuredSeries("walking_double_support", "walking_double_support", "percentage", "end_time"),
+    MeasuredSeries("walking_steadiness", "walking_steadiness", "percentage", "end_time"),
+    MeasuredSeries(
+        "sleeping_wrist_temperature", "sleeping_wrist_temperature", "celsius", "end_time"
+    ),
 )
 
 # Which measured key a bucketed array feeds. The accumulated series (steps, distance,
@@ -137,7 +163,12 @@ BUCKETED_KEYS: Final[dict[str, str]] = {
 SCREEN_TIME_KEY: Final = "screen_time"
 
 DAY_KEYS: Final[frozenset[str]] = frozenset(
-    [*DAILY_TOTAL_KEYS, *(series.key for series in SESSION_SERIES), SCREEN_TIME_KEY]
+    [
+        *DAILY_TOTAL_KEYS,
+        *RING_KEYS,
+        *(series.key for series in SESSION_SERIES),
+        SCREEN_TIME_KEY,
+    ]
 )
 HOUR_KEYS: Final[frozenset[str]] = frozenset(series.key for series in MEASURED_SERIES)
 
@@ -382,7 +413,8 @@ def apply_payload(
     if data.get("test") is True:
         return HistoryChange()
 
-    _apply_daily_totals(ledger, data, day_changes, old_days)
+    _apply_daily_totals(ledger, data.get("daily_totals"), DAILY_TOTAL_KEYS, day_changes, old_days)
+    _apply_daily_totals(ledger, data.get(ACTIVITY_RINGS), RING_KEYS, day_changes, old_days)
     _apply_screen_time(ledger, data, day_changes, old_days, apps)
     nights = NightFold(
         ledger.sleep, ledger.sessions, data.get("sleep"), tz=tz, at=payload_moment(data)
@@ -468,12 +500,15 @@ def _waiting_from(data: dict[str, Any], now: datetime, tz: tzinfo) -> datetime:
 
 def _apply_daily_totals(
     ledger: Ledger,
-    data: dict[str, Any],
+    totals: Any,
+    keys: dict[str, str],
     changes: dict[str, date],
     old: dict[str, dict[str, float]],
 ) -> None:
-    """A day's aggregate replaces what we had: it is the authority for that day."""
-    totals = data.get("daily_totals")
+    """A day's aggregate replaces what we had: it is the authority for that day.
+
+    `totals` is the list of days as the phone sent it, `keys` the fields to read of each.
+    """
     if not isinstance(totals, list):
         return
 
@@ -484,7 +519,7 @@ def _apply_daily_totals(
             day = date.fromisoformat(entry.get("date", ""))
         except (TypeError, ValueError):
             continue
-        for key, field_name in DAILY_TOTAL_KEYS.items():
+        for key, field_name in keys.items():
             amount = _number(entry.get(field_name))
             if amount is None:
                 continue
@@ -1011,6 +1046,7 @@ __all__ = [
     "Ledger",
     "MEASURED_SERIES",
     "RETENTION_DAYS",
+    "RING_KEYS",
     "SESSION_SERIES",
     "apply_payload",
     "day_rows",

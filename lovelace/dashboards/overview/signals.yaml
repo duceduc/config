@@ -144,7 +144,7 @@ cards:
       - type: statistics-graph
         title: Heart rate Duc
         entities:
-          - sensor.duc_heart_rate # sensor.healthsync_duc_heart_rate
+          - sensor.life_dashboard_heart_rate #  sensor.duc_heart_rate  sensor.healthsync_duc_heart_rate
         stat_types:
           - min
           - mean

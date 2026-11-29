@@ -33,7 +33,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 from .workout_types import WORKOUT_TYPES
 
@@ -107,8 +107,28 @@ HEALTH_ARRAYS: Final = frozenset(
         "ovulation_test",
         "cervical_mucus",
         "sexual_activity",
+        # Android app, from Health Connect.
+        "floors_climbed",
+        "elevation_gained",
+        "wheelchair_pushes",
+        "power",
+        "cycling_pedaling_cadence",
+        "steps_cadence",
+        "planned_exercise",
+        # iOS app, from HealthKit. floors_climbed is the same key on both.
+        "time_in_daylight",
+        "walking_speed",
+        "walking_step_length",
+        "walking_asymmetry",
+        "walking_double_support",
+        "walking_steadiness",
+        "sleeping_wrist_temperature",
     }
 )
+
+# The iPhone's activity rings: one item per day, recognised by its date, like a day total.
+# Not a record array, so it is not counted as records.
+ACTIVITY_RINGS: Final = "activity_rings"
 
 # Sensor keys.
 KEY_LAST_HEALTH_SYNC: Final = "last_health_sync"
@@ -120,6 +140,9 @@ _SYNC_KEYS: Final = frozenset({KEY_LAST_HEALTH_SYNC, KEY_LAST_SCREEN_TIME_SYNC})
 # so an app missing from a newer day reads 0 instead of keeping what it had, and the
 # ordering rule keeps one entry instead of one per package.
 KEY_SCREEN_TIME_APPS: Final = "screen_time_apps"
+# The use per time slot of the last weeks, which timeline.py keeps and builds: the one
+# update that does not come out of parse_payload, because it is read from a store.
+KEY_SCREEN_TIME_TIMELINE: Final = "screen_time_timeline"
 
 # The exercise sensors. Last workout comes from the exercise records of a payload; the
 # two day sums come from the sessions the ledger keeps (workouts.py), so neither is made
@@ -240,7 +263,7 @@ def is_heartbeat(data: dict[str, Any]) -> bool:
     """
     if data.get("test") is True or writeback_request(data) is None:
         return False
-    if isinstance(data.get("daily_totals"), list):
+    if isinstance(data.get("daily_totals"), list) or isinstance(data.get(ACTIVITY_RINGS), list):
         return False
     return not any(name in HEALTH_ARRAYS for name in data)
 
@@ -372,6 +395,8 @@ class _Latest:
     value_field: str
     time_field: str = "time"
     to_int: bool = False
+    #: Text fields of the record that go along as attributes, under their own name.
+    extra: tuple[str, ...] = ()
 
 
 # The latest-value sensors, in the order they appear in the README table. Keys and
@@ -400,6 +425,31 @@ _LATEST: Final[tuple[_Latest, ...]] = (
     _Latest("basal_metabolic_rate", "basal_metabolic_rate", "kilocalories_per_day"),
     _Latest("vo2_max", "vo2_max", "vo2_ml_per_min_per_kg"),
     _Latest("height", "height", "meters"),
+    # Samples a bike computer, a power meter or a watch writes during a workout (Android).
+    _Latest("power", "power", "watts"),
+    _Latest("cycling_pedaling_cadence", "cycling_pedaling_cadence", "rpm"),
+    _Latest("steps_cadence", "steps_cadence", "steps_per_minute"),
+    # What an iPhone or an Apple Watch works out by itself. Each covers a stretch of time,
+    # so the moment it describes is its end.
+    _Latest("walking_speed", "walking_speed", "meters_per_second", time_field="end_time"),
+    _Latest("walking_step_length", "walking_step_length", "meters", time_field="end_time"),
+    _Latest("walking_asymmetry", "walking_asymmetry", "percentage", time_field="end_time"),
+    _Latest(
+        "walking_double_support", "walking_double_support", "percentage", time_field="end_time"
+    ),
+    _Latest(
+        "walking_steadiness",
+        "walking_steadiness",
+        "percentage",
+        time_field="end_time",
+        extra=("classification",),
+    ),
+    _Latest(
+        "sleeping_wrist_temperature",
+        "sleeping_wrist_temperature",
+        "celsius",
+        time_field="end_time",
+    ),
 )
 
 # Series that can arrive bucketed and are averaged: the bucket's avg is the value.
@@ -414,12 +464,34 @@ _BUCKETED_MEASURED: Final = {
     "skin_temperature": "skin_temperature_delta",
 }
 
-# The four day totals, from daily_totals only.
+# The day totals, from daily_totals only. A phone sends the ones its health store has:
+# elevation and wheelchair pushes are Android's, time in daylight is the iPhone's.
 _TODAY: Final[tuple[tuple[str, str], ...]] = (
     ("steps_today", "steps"),
     ("distance_today", "distance_meters"),
     ("active_calories_today", "active_calories"),
     ("total_calories_today", "total_calories"),
+    ("floors_climbed_today", "floors_climbed"),
+    ("elevation_gained_today", "elevation_gained_meters"),
+    ("wheelchair_pushes_today", "wheelchair_pushes"),
+    ("time_in_daylight_today", "time_in_daylight_minutes"),
+)
+# The day totals that are a count of whole things.
+_WHOLE_TODAY: Final = frozenset({"steps_today", "wheelchair_pushes_today"})
+
+# The activity rings of the newest day: sensor key, the field with the value, the field
+# with the goal. Move is in kcal, or in minutes for someone whose Move ring counts time;
+# the phone sends the one that applies, so only that sensor appears.
+_RINGS: Final[tuple[tuple[str, str, str], ...]] = (
+    ("move_ring_today", "move_kcal", "move_goal_kcal"),
+    ("move_ring_time_today", "move_minutes", "move_goal_minutes"),
+    ("exercise_ring_today", "exercise_minutes", "exercise_goal_minutes"),
+    ("stand_ring_today", "stand_hours", "stand_goal_hours"),
+)
+# Every sensor that describes one local day and starts again at 0 at midnight.
+_DAY_SENSORS: Final[tuple[str, ...]] = (
+    *(key for key, _ in _TODAY),
+    *(key for key, _, _ in _RINGS),
 )
 
 SENSOR_SPECS: Final[dict[str, SensorSpec]] = {
@@ -453,6 +525,18 @@ SENSOR_SPECS: Final[dict[str, SensorSpec]] = {
         SensorSpec("basal_metabolic_rate", "kcal/d", precision=0),
         SensorSpec("vo2_max", "mL/min/kg", precision=1),
         SensorSpec("height", "m", "distance", precision=2),
+        # No power device class: with it Home Assistant offers the sensor where the power
+        # of a house is asked for, and this is what legs put into a pedal.
+        SensorSpec("power", "W", precision=0),
+        SensorSpec("cycling_pedaling_cadence", "rpm", precision=0),
+        SensorSpec("steps_cadence", "steps/min", precision=0),
+        SensorSpec("walking_speed", "m/s", "speed", precision=2),
+        SensorSpec("walking_step_length", "m", "distance", precision=2),
+        SensorSpec("walking_asymmetry", "%", precision=1),
+        SensorSpec("walking_double_support", "%", precision=1),
+        SensorSpec("walking_steadiness", "%", precision=0),
+        # The temperature itself, where skin_temperature_delta is a difference.
+        SensorSpec("sleeping_wrist_temperature", "°C", "temperature", precision=2),
         # Day totals. TOTAL rather than TOTAL_INCREASING: Health Connect can revise a
         # day downward after deduplicating, and TOTAL_INCREASING reads that as a reset.
         SensorSpec("steps_today", "steps", precision=0),
@@ -461,6 +545,16 @@ SENSOR_SPECS: Final[dict[str, SensorSpec]] = {
         # dashboard, which is not what these are.
         SensorSpec("active_calories_today", "kcal", precision=0),
         SensorSpec("total_calories_today", "kcal", precision=0),
+        SensorSpec("floors_climbed_today", "floors", precision=0),
+        SensorSpec("elevation_gained_today", "m", "distance", precision=0),
+        SensorSpec("wheelchair_pushes_today", "pushes", precision=0),
+        SensorSpec("time_in_daylight_today", "min", "duration", precision=0),
+        # The iPhone's activity rings of today. Stand counts the hours with a minute of
+        # standing in them, which is not a duration, so it has no device class.
+        SensorSpec("move_ring_today", "kcal", precision=0),
+        SensorSpec("move_ring_time_today", "min", "duration", precision=0),
+        SensorSpec("exercise_ring_today", "min", "duration", precision=0),
+        SensorSpec("stand_ring_today", "h", precision=0),
         # Exercise. The state of Last workout is the kind of workout, from a list, so it
         # is an enum; the day sums are minutes like the screen time ones.
         SensorSpec(KEY_LAST_WORKOUT, None, "enum", options=WORKOUT_TYPES),
@@ -544,10 +638,10 @@ def is_own_record(record: dict[str, Any]) -> bool:
     return record.get("source") == APP_PACKAGE
 
 
-def _record_attributes(record: dict[str, Any]) -> dict[str, Any]:
-    """Attributes shared by every latest-value sensor."""
+def _record_attributes(record: dict[str, Any], extra: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Attributes shared by every latest-value sensor, and the ones only this one has."""
     attributes: dict[str, Any] = {}
-    for name in ("source", "uuid"):
+    for name in ("source", "uuid", *extra):
         value = record.get(name)
         if isinstance(value, str) and value:
             attributes[name] = value
@@ -617,9 +711,14 @@ def _is_bucketed(records: list[Any]) -> bool:
     return bool(records) and isinstance(records[0], dict) and "bucket_start" in records[0]
 
 
-def _newest_totals(data: dict[str, Any]) -> tuple[date, dict[str, Any]] | None:
-    """The newest day of a payload's daily_totals, with its entry, or None."""
-    totals = data.get("daily_totals")
+def _newest_totals(
+    data: dict[str, Any], name: str = "daily_totals"
+) -> tuple[date, dict[str, Any]] | None:
+    """The newest day of a payload's daily_totals, with its entry, or None.
+
+    The activity rings come the same way, one item per day, under their own name.
+    """
+    totals = data.get(name)
     if not isinstance(totals, list):
         return None
     newest: tuple[date, dict[str, Any]] | None = None
@@ -649,18 +748,19 @@ def day_total_zeros(
     Health Connect leaves a metric out of a day that has no data for it yet, so
     without this the sensor kept yesterday's active energy until the first record
     of the new day (app discussion #257). Only for sensors that exist: a metric the
-    phone never sent gets no sensor from this.
+    phone never sent gets no sensor from this. The activity rings go along: a ring
+    starts the day empty, and its goal comes back with the day's first figures.
     """
     midnight = _midnight(day, tz)
     return [
         SensorUpdate(
             key=key,
-            value=0 if key == "steps_today" else 0.0,
+            value=0 if key in _WHOLE_TODAY else 0.0,
             measured_at=midnight,
             attributes={"date": day.isoformat()},
             last_reset=midnight,
         )
-        for key, _ in _TODAY
+        for key in _DAY_SENSORS
         if (current := known.get(key)) is not None and current.measured_at < midnight
     ]
 
@@ -684,7 +784,7 @@ def _parse_health(data: dict[str, Any], tz: tzinfo) -> list[SensorUpdate]:
                     key=key,
                     # Distance in km, as its statistic and the graphs have it.
                     value=int(value)
-                    if key == "steps_today"
+                    if key in _WHOLE_TODAY
                     else float(value) / 1000
                     if key == "distance_today"
                     else float(value),
@@ -693,6 +793,8 @@ def _parse_health(data: dict[str, Any], tz: tzinfo) -> list[SensorUpdate]:
                     last_reset=midnight,
                 )
             )
+
+    updates.extend(_ring_updates(data, tz))
 
     # Latest values, raw or bucketed.
     for spec in _LATEST:
@@ -717,11 +819,46 @@ def _parse_health(data: dict[str, Any], tz: tzinfo) -> list[SensorUpdate]:
                 key=spec.key,
                 value=int(value) if spec.to_int else float(value),
                 measured_at=measured_at,
-                attributes=_record_attributes(record),
+                attributes=_record_attributes(record, spec.extra),
             )
         )
 
     updates.append(_sync_update(data, KEY_LAST_HEALTH_SYNC, tz))
+    return updates
+
+
+def _ring_updates(data: dict[str, Any], tz: tzinfo) -> list[SensorUpdate]:
+    """The activity rings of the newest day a payload carries, one sensor per ring.
+
+    A day comes again whenever it changed, and the newest date speaks for today, as with
+    the day totals. The goal is an attribute only when HealthKit has one; `paused` is
+    there on a day the rings were paused.
+    """
+    if (newest := _newest_totals(data, ACTIVITY_RINGS)) is None:
+        return []
+    day, entry = newest
+    midnight = _midnight(day, tz)
+    updates = []
+    for key, value_field, goal_field in _RINGS:
+        try:
+            value = _number(entry.get(value_field))
+        except ValueError:
+            continue
+        attributes: dict[str, Any] = {"date": day.isoformat()}
+        goal = entry.get(goal_field)
+        if isinstance(goal, (int, float)) and not isinstance(goal, bool):
+            attributes["goal"] = goal
+        if entry.get("paused") is True:
+            attributes["paused"] = True
+        updates.append(
+            SensorUpdate(
+                key=key,
+                value=float(value),
+                measured_at=midnight,
+                attributes=attributes,
+                last_reset=midnight,
+            )
+        )
     return updates
 
 
@@ -736,16 +873,7 @@ def _parse_screen_time(data: dict[str, Any], tz: tzinfo) -> list[SensorUpdate]:
     of those, or "none" when the filter left no app of today.
     """
     updates: list[SensorUpdate] = []
-    days: dict[date, dict[str, Any]] = {}
-    entries = data.get("screen_time")
-    if isinstance(entries, list):
-        for entry in entries:
-            if not isinstance(entry, dict):
-                continue
-            try:
-                days[_parse_date(entry.get("date"))] = entry
-            except ValueError:
-                continue
+    days = screen_time_days(data)
 
     if days:
         today = max(days)
@@ -811,6 +939,101 @@ def _parse_screen_time(data: dict[str, Any], tz: tzinfo) -> list[SensorUpdate]:
 
     updates.append(_sync_update(data, KEY_LAST_SCREEN_TIME_SYNC, tz))
     return updates
+
+
+def screen_time_days(data: dict[str, Any]) -> dict[date, dict[str, Any]]:
+    """The day entries of a screen time payload by their date; the unreadable left out."""
+    days: dict[date, dict[str, Any]] = {}
+    entries = data.get("screen_time")
+    if isinstance(entries, list):
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            try:
+                days[_parse_date(entry.get("date"))] = entry
+            except ValueError:
+                continue
+    return days
+
+
+#: How long a slot is when a day does not say.
+DEFAULT_SLOT_MINUTES: Final = 15
+# A day of quarters is 96 slots, 100 when the clock goes back. The bounds are for a
+# payload that is wrong: what is kept ends up in one sensor's state.
+_MAX_DAY_SLOTS: Final = 300
+_MAX_SLOT_APPS: Final = 25
+
+
+class Slot(NamedTuple):
+    """The use in one slot of a day: its start, its minutes, and the minutes per package."""
+
+    start: datetime
+    minutes: float
+    apps: dict[str, float]
+
+
+def _slot_amount(value: Any) -> float | None:
+    """Minutes of use to one decimal, or None for what is not an amount above zero."""
+    try:
+        minutes = _number(value)
+    except ValueError:
+        return None
+    if not math.isfinite(minutes) or round(minutes, 1) <= 0:
+        return None
+    return round(float(minutes), 1)
+
+
+def slot_minutes(entry: dict[str, Any]) -> float | int:
+    """How long the slots of a screen time day are, in minutes: `slot_minutes`, or a
+    quarter of an hour when the day does not say. Raises ValueError for a length that
+    is not a number from 1 to 60, which leaves the day's slots unreadable."""
+    if "slot_minutes" not in entry:
+        return DEFAULT_SLOT_MINUTES
+    length = _number(entry.get("slot_minutes"))
+    if not math.isfinite(length) or not 1 <= length <= 60:
+        raise ValueError(f"not a slot length: {length!r}")
+    return int(length) if length == int(length) else length
+
+
+def slots(entry: dict[str, Any]) -> list[Slot] | None:
+    """The use per time slot of a screen time day, oldest first.
+
+    None for a day without `slots`, which an older app sends and which says nothing
+    about the day; an empty list for a day that was sent with no use in it. A row that
+    is not a time and a number above zero is left out, like an app row is, and so is an
+    app in a slot without a package or without minutes. A slot sent twice counts once,
+    as the row that came last.
+    """
+    rows = entry.get("slots")
+    if not isinstance(rows, list):
+        return None
+    try:
+        slot_minutes(entry)
+    except ValueError:
+        return None
+    usable: dict[datetime, Slot] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        try:
+            start = parse_instant(row.get("start"))
+        except ValueError:
+            continue
+        if (minutes := _slot_amount(row.get("minutes"))) is None:
+            continue
+        apps: dict[str, float] = {}
+        listed = row.get("apps")
+        for app in listed if isinstance(listed, list) else []:
+            if not isinstance(app, dict):
+                continue
+            package = app.get("package")
+            if not isinstance(package, str) or not package:
+                continue
+            if (amount := _slot_amount(app.get("minutes"))) is not None:
+                apps[package] = round(apps.get(package, 0) + amount, 1)
+        most_used = sorted(apps.items(), key=lambda item: (-item[1], item[0]))[:_MAX_SLOT_APPS]
+        usable[start] = Slot(start, minutes, dict(most_used))
+    return sorted(usable.values())[-_MAX_DAY_SLOTS:]
 
 
 # The package segments the Android app skips when it makes a name up for a package it

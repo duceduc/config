@@ -46,7 +46,10 @@ from .payload import (
 from .workout_details import (
     DETAIL_KEYS,
     PENDING_SECONDS,
+    SESSION_FIGURES,
     apply_records,
+    session_amount,
+    session_figures,
     summarize_exercise,
     workout_details,
 )
@@ -79,6 +82,10 @@ class Workout:
     repetitions: int | None = None
     #: Per exercise type of the sets: (type code, sets, repetitions).
     exercises: tuple[tuple[str, int, int], ...] = ()
+    #: What the session burned and covered by the phone's own count, when the app sent it:
+    #: active kcal and meters. They go before what the records add up to.
+    kcal: float | None = None
+    meters: float | None = None
 
     @property
     def kind(self) -> str:
@@ -147,6 +154,9 @@ def _summary_fields(summary: dict[str, Any]) -> dict[str, Any]:
     meters = _finite_number(summary.get("lap_meters"))
     if meters is not None:
         fields["lap_meters"] = meters
+    for name, limit in SESSION_FIGURES.items():
+        if (amount := session_amount(summary.get(name), limit)) is not None:
+            fields[name] = amount
     exercises = summary.get("exercises")
     if isinstance(exercises, list):
         fields["exercises"] = tuple(
@@ -168,7 +178,7 @@ def _row(workout: Workout) -> dict[str, Any]:
     }
     if workout.source:
         row["source"] = workout.source
-    for name in ("laps", "lap_meters", "sets", "repetitions"):
+    for name in ("laps", "lap_meters", "sets", "repetitions", *SESSION_FIGURES):
         if (value := getattr(workout, name)) is not None:
             row[name] = value
     if workout.exercises:
@@ -223,6 +233,8 @@ def keep_sessions(
     arrives again changes nothing, so a workout is in one of the two places and never in
     both. A past workout that is deleted and written again as it was, in one payload,
     stays as it is: its records are gone, and it would come back without its details.
+    One that comes again with only its own `kcal` or `meters` new or changed keeps its
+    details too, with those figures over them.
     """
     records = data.get("exercise")
     changed = False
@@ -257,6 +269,15 @@ def keep_sessions(
                     known = past.get(key, removed.get(key))
                     if known is not None and _bare(known) == row:
                         past[key] = known
+                    elif (
+                        known is not None
+                        and "details" in known
+                        and _without_figures(_bare(known)) == _without_figures(row)
+                    ):
+                        # The same workout, now with other figures of its own. Its records
+                        # are gone, so the details stay and only those figures go over them.
+                        past[key] = {**row, "details": _with_figures(known["details"], workout)}
+                        changed = True
                     else:
                         # New, or edited: its records get their few hours from now.
                         past[key] = {**row, "received": math.floor(now.timestamp())}
@@ -287,6 +308,18 @@ def keep_sessions(
 def _bare(row: dict[str, Any]) -> dict[str, Any]:
     """A past workout's row without what was added to the session it was kept from."""
     return {key: value for key, value in row.items() if key not in ("received", "details")}
+
+
+def _without_figures(row: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in row.items() if key not in SESSION_FIGURES}
+
+
+def _with_figures(details: dict[str, Any], workout: Workout) -> dict[str, Any]:
+    """Kept details with the session's own figures over them. A distance of its own takes
+    the pace and speed of the old one away, which no longer belong to it."""
+    figures = session_figures(workout)
+    stale = ("pace_min_per_km", "pace", "speed_kmh") if "distance_km" in figures else ()
+    return {**{key: value for key, value in details.items() if key not in stale}, **figures}
 
 
 def _finished(row: dict[str, Any], workout: Workout, pool: dict[str, Any] | None) -> dict[str, Any]:
