@@ -145,6 +145,8 @@ MEASURED_SERIES: Final[tuple[MeasuredSeries, ...]] = (
     MeasuredSeries(
         "sleeping_wrist_temperature", "sleeping_wrist_temperature", "celsius", "end_time"
     ),
+    # One value per night, in the hour of waking up.
+    MeasuredSeries("breathing_disturbances", "breathing_disturbances", "count", "end_time"),
 )
 
 # Which measured key a bucketed array feeds. The accumulated series (steps, distance,

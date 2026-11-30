@@ -123,6 +123,7 @@ HEALTH_ARRAYS: Final = frozenset(
         "walking_double_support",
         "walking_steadiness",
         "sleeping_wrist_temperature",
+        "breathing_disturbances",
     }
 )
 
@@ -450,6 +451,8 @@ _LATEST: Final[tuple[_Latest, ...]] = (
         "celsius",
         time_field="end_time",
     ),
+    # One per night, for the whole of it, so the moment it describes is the waking up.
+    _Latest("breathing_disturbances", "breathing_disturbances", "count", time_field="end_time"),
 )
 
 # Series that can arrive bucketed and are averaged: the bucket's avg is the value.
@@ -537,6 +540,9 @@ SENSOR_SPECS: Final[dict[str, SensorSpec]] = {
         SensorSpec("walking_steadiness", "%", precision=0),
         # The temperature itself, where skin_temperature_delta is a difference.
         SensorSpec("sleeping_wrist_temperature", "°C", "temperature", precision=2),
+        # Apple Health's figure for a night: interruptions of the breathing per hour of
+        # sleep. A rate of its own, so no device class.
+        SensorSpec("breathing_disturbances", "events/h", precision=1),
         # Day totals. TOTAL rather than TOTAL_INCREASING: Health Connect can revise a
         # day downward after deduplicating, and TOTAL_INCREASING reads that as a reset.
         SensorSpec("steps_today", "steps", precision=0),
