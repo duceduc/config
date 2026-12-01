@@ -473,21 +473,18 @@ sections:
           - entity: life_dashboard:01m8cyx367nf5tspw0whkpgg0q_heart_rate
             name: Heart rate
             color: red
-
       - type: statistics-graph
         title: Blood pressure
-        entities:
-          - entity: sensor.life_dashboard_blood_pressure_systolic
-            name: Systolic
-          - entity: sensor.life_dashboard_blood_pressure_diastolic
-            name: Diastolic
+        chart_type: line
+        period: day
+        days_to_show: 7
         stat_types:
           - mean
-        chart_type: line
-        period: day #day
-        days_to_show: 30
-
-
+        entities:
+          - entity: life_dashboard:01m8cyx367nf5tspw0whkpgg0q_blood_pressure_systolic
+            name: Systolic
+          - entity: life_dashboard:01m8cyx367nf5tspw0whkpgg0q_blood_pressure_diastolic
+            name: Diastolic
 
   # Activity: the day totals as long-term statistics.
   - type: grid

@@ -14,54 +14,51 @@
 #      - url: /local/lovelace/css/ha-lcars-panel.css?v=4 # can delete
 #        type: css
 
-      - url: /local/custom_ui/card-mod.js?v=4
+      - url: /local/custom_ui/card-tools.js?v=3
         type: module
-      - url: /local/custom_ui/fold-entity-row.js?v=2
+      - url: /local/custom_ui/card-mod.js?v=5
+        type: module
+
+      - url: /local/custom_ui/fold-entity-row.js?v=3
         type: module
       - url: /local/custom_ui/stack-in-card.js?v=2
         type: module
       - url: /local/custom_ui/bar-card.js?v=2
         type: module
-      - url: /local/custom_ui/custom-ui.js?v=3
+      - url: /local/custom_ui/custom-ui.js?v=4
         type: module
-      - url: /local/custom_ui/config-template-card.js?v=3
+      - url: /local/custom_ui/config-template-card.js?v=4
         type: module
-      - url: /local/custom_ui/card-tools.js?v=3
-        type: module
-      - url: /local/custom_ui/ha-sankey-chart.js?v=2
+
+      - url: /local/custom_ui/ha-sankey-chart.js?v=3
         type: module
       - url: /local/custom_ui/hui-element.js?v=2
         type: module
       - url: /local/custom_ui/mini-graph-card-bundle.js?v=2
         type: module
-      - url: /local/custom_ui/streamline-card.js?v=5
+      - url: /local/custom_ui/streamline-card.js?v=6
         type: module
       - url: /webrtc/webrtc-camera.js
         type: module
-      - url: /local/custom_ui/lunar-phase-card.js?v=2
+      - url: /local/custom_ui/lunar-phase-card.js?v=3
         type: module
-      - url: /local/custom_ui/button-card.js?v=2
+      - url: /local/custom_ui/button-card.js?v=3
         type: module
       - url: /local/custom_ui/layout-card.js?v=3
         type: module
-      - url: /local/custom_ui/my-slider-v2.js?v=2
+      - url: /local/custom_ui/my-slider-v2.js?v=3
         type: module
       - url: /local/custom_ui/weather-card.js?v=2
         type: module
       - url: /local/custom_ui/honeycomb-menu.js?v=8
         type: module
-      - url: /local/custom_ui/life-dashboard-sleep-card.js?v1
+      - url: /local/custom_ui/life-dashboard-sleep-card.js?v2
         type: module
-
-#      - url: /local/custom_ui/apexcharts-card.js?v1
-#        type: module
-#      - url: /local/custom_ui/hypnogram-card.js?v1
-#        type: module
 
 #      - url: /local/custom_ui/ha-lcars-panel.js?v=4 # can delete. has css aswell.
 #        type: module
 
-      - url: /local/custom_ui/vertical-stack-in-card.js?v=2
+      - url: /local/custom_ui/vertical-stack-in-card.js?v=3
         type: js
       - url: /local/custom_ui/floorplan.js?v=2
         type: js
@@ -70,8 +67,10 @@
 
       - url: https://fonts.googleapis.com/css2?family=Noto+Color+Emoji # for qlm
         type: css
-      - url: https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap # for lcars
-        type: css
+
+
+#      - url: https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap # for lcars
+#        type: css
 #      - url: /local/community/lcars.jsv=1
 #        type: js
 
