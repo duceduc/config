@@ -335,8 +335,16 @@ class BermudaDevice:
                 connlist.add(("mac", altmac))
                 maclist.add(altmac)
 
-        # Requires 2025.3
-        devreg_devices = self._coordinator.dr.devices.get_entries(None, connections=connlist)
+        # `DeviceRegistry.devices` is a deprecated mapping view: using it as a
+        # mapping or calling its lookup methods is reported at setup and stops
+        # working in Home Assistant 2027.9.0. HA 2026.8 added
+        # `async_get_devices()`, the same lookup without the deprecation; keep
+        # the old call for older cores, which hacs.json still supports (2025.3).
+        dev_reg = self._coordinator.dr
+        if hasattr(dev_reg, "async_get_devices"):
+            devreg_devices = dev_reg.async_get_devices(connections=connlist)
+        else:
+            devreg_devices = dev_reg.devices.get_entries(None, connections=connlist)
         devreg_count = 0  # can't len() an iterable.
         devreg_stringlist = ""  # for debug logging
         for devreg_device in devreg_devices:
@@ -802,7 +810,13 @@ class BermudaDevice:
             self.make_name()
 
         # ==== Check manfuacturer data (type 0xFF)
-        for manudict in advert.manufacturer_data:
+        # BermudaAdvert.manufacturer_data is a newest-first history of *changed*
+        # payloads. Process it oldest-first so that every entry is still seen,
+        # but the most recently received payload is applied last and wins.
+        # This matters for BlueCharm-style beacons that keep the same MAC but
+        # switch their iBeacon UUID briefly on movement: the source device's
+        # beacon_unique_id must reflect the new UUID, not an older history entry.
+        for manudict in reversed(advert.manufacturer_data):
             for company_code, man_data in manudict.items():
                 name, generic = self._coordinator.get_manufacturer_from_id(company_code)
                 if name and (self.manufacturer is None or not generic):
