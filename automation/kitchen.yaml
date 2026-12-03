@@ -115,9 +115,9 @@
   triggers:
     - trigger: state
       entity_id: binary_sensor.kitchen_occupied, group.motion_kitchen_occupancy
-      id: 'pre'
       from: 'off'
       to: 'on'
+      id: 'pre'
 
     - trigger: template
       value_template: "{{ state_attr('binary_sensor.kitchen_occupied', 'full_on') == true }}"

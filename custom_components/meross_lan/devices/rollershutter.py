@@ -109,11 +109,6 @@ class RollerShutter(Cover.RestoreEntity, Cover):
         except KeyError:
             pass
 
-        # ToggleX behavior in cover (garage/rollershutter) is not very clear
-        # most devices expose the ns in abilities and maybe also channel indexes in digest
-        # but the effect of toggling is unknown. We just silence any incoming message here.
-        device.register_togglex_channel(self)
-
     def set_unavailable(self):
         self._mrs_state = None
         Cover.set_unavailable(self)
@@ -325,8 +320,10 @@ class RollerShutter(Cover.RestoreEntity, Cover):
 
     @override
     def _transition_callback(self):
+        device = self.parent
         if (
-            self.parent.transport is Transport.HTTP and not self.parent.mqtt_active
+            device.transport is Transport.HTTP
+            and not (device.mqtt and device.mqtt.is_connected)
         ) or (self._mrs_state == mc.ROLLERSHUTTER_STATE_IDLE):
             self.create_task(
                 self._async_read_state(), "._transition_callback", eager_start=True

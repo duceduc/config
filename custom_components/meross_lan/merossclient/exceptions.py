@@ -3,6 +3,7 @@ Meross client library - exceptions
 """
 
 from functools import cached_property
+from json import JSONDecodeError
 from typing import TYPE_CHECKING
 
 import aiohttp
@@ -44,15 +45,10 @@ class MerossTransportError(MerossError):
     """
 
     def __init__(
-        self,
-        client: "AbstractClient",
-        *args,
-        request: MerossMessage | None = None,
-        uuid: str | None = None,
+        self, client: "AbstractClient", *args, request: "MerossMessage | None" = None
     ):
         self.client = client
         self.request = request
-        self.uuid = uuid
         super().__init__(*args)
 
     def _inspect_chaining(self):
@@ -81,8 +77,10 @@ class MerossTransportError(MerossError):
     def likely_remote_overflow(self):
         """This is an heuristic trying to detect if a transport error was originated
         because of a 'transient' buffer overflow in the device communication stack."""
-        return isinstance(self.cause, aiohttp.ServerDisconnectedError) or isinstance(
-            self.cause, TimeoutError
+        return (
+            (type(self.cause) is aiohttp.ServerDisconnectedError)
+            or isinstance(self.cause, TimeoutError)
+            or (type(self.cause) is JSONDecodeError)
         )
 
     def log(self, level: int, message: str, /, **kwargs: "Unpack[LoggerArgs]"):

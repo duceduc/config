@@ -54,14 +54,19 @@
     - condition: or # don't turn on weekdays
       conditions:
         - condition: template
-          value_template: "{{ is_state('sensor.date_weekday', 'off') or  is_state('binary_sensor.shion_presence', 'on') }}"
-        - condition: template
-          value_template: "{{ states('sensor.holiday')| trim != 'none' }}"
+#          value_template: "{{ is_state('sensor.date_weekday', 'off') or  is_state('binary_sensor.shion_presence', 'on') }}"
+          value_template: "{{ is_state('binary_sensor.shion_presence', 'off') }}"
+
+#        - condition: template
+#          value_template: "{{ states('sensor.holiday')| trim != 'none' }}"
   actions:
     - choose:
       - conditions:
           - condition: trigger
             id: 'pre'
+          - condition: template
+            value_template: "{{ not is_state('sensor.period_of_the_day', 'dusklight') }}"
+
         sequence:
           - action: light.turn_on
             data:
