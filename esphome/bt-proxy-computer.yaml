@@ -25,6 +25,9 @@ esp32:
   framework:
     type: esp-idf # arduino  esp-idf Will need to convert to esp-idf with firmware 2026. +
 
+
+
+
 external_components:
   - source:
       type: git
