@@ -66,6 +66,7 @@ from .payload import (
     SensorUpdate,
     day_total_zeros,
     frame_answer,
+    is_fresh,
     newest_totals_day,
     parse_payload,
     response_body,
@@ -646,7 +647,10 @@ def _make_handler(entry: LifeDashboardConfigEntry):
             # answered with the announcement alone, and logged.
             try:
                 answer = runtime.writeback.async_respond(
-                    writeback_request(data), in_reply_to=signature or "", now=now
+                    writeback_request(data),
+                    in_reply_to=signature or "",
+                    now=now,
+                    fresh=is_fresh(data, now),
                 )
             except Exception:
                 _LOGGER.exception(

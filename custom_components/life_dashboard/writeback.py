@@ -70,7 +70,7 @@ from homeassistant.util.unit_conversion import (
 )
 
 from .const import CONF_PLATFORM, DOMAIN, PLATFORM_IPHONE
-from .payload import parse_instant, response_body
+from .payload import FRESH_REQUEST, parse_instant, response_body
 from .writeback_queue import (
     CODE_TOO_OLD,
     FIELD_DIASTOLIC,
@@ -675,13 +675,20 @@ class WritebackManager:
 
     @callback
     def async_respond(
-        self, request: dict[str, Any] | None, *, in_reply_to: str, now: datetime
+        self,
+        request: dict[str, Any] | None,
+        *,
+        in_reply_to: str,
+        now: datetime,
+        fresh: bool = True,
     ) -> dict[str, Any]:
         """Take what the phone reported and answer with what waits for it.
 
         Acks and failures are applied before the page is formed, so a reading the
         phone just confirmed is not offered once more. pending and more appear only
-        when the request carried writeback.types, and hold only those types.
+        when the request carried writeback.types, and hold only those types, and only
+        when the request is fresh (payload.is_fresh). An older request still has its
+        acks and failures taken: a sync from the outbox carries real ones.
         """
         types: list[Any] | None = None
         if request is not None:
@@ -711,7 +718,13 @@ class WritebackManager:
         self.queue.prune(now)
         pending: list[dict[str, Any]] | None = None
         more: bool | None = None
-        if types is not None:
+        if types is not None and not fresh:
+            _LOGGER.debug(
+                "%s sent a request made more than %s ago; answering without readings",
+                self._entry.title,
+                FRESH_REQUEST,
+            )
+        elif types is not None:
             readings, more = self.queue.page(types)
             pending = [reading.to_wire() for reading in readings]
             if pending:

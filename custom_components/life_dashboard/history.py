@@ -133,6 +133,8 @@ MEASURED_SERIES: Final[tuple[MeasuredSeries, ...]] = (
     MeasuredSeries("basal_metabolic_rate", "basal_metabolic_rate", "kilocalories_per_day"),
     MeasuredSeries("vo2_max", "vo2_max", "vo2_ml_per_min_per_kg"),
     MeasuredSeries("height", "height", "meters"),
+    MeasuredSeries("body_mass_index", "body_mass_index", "kilograms_per_square_meter"),
+    MeasuredSeries("waist_circumference", "waist_circumference", "meters"),
     MeasuredSeries("power", "power", "watts"),
     MeasuredSeries("cycling_pedaling_cadence", "cycling_pedaling_cadence", "rpm"),
     MeasuredSeries("steps_cadence", "steps_cadence", "steps_per_minute"),

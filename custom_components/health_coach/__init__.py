@@ -1,0 +1,128 @@
+"""The Health Coach integration.
+
+Turns the health sensors in Home Assistant (Apple Health, Health Connect, Google
+Health, Withings, ...) into a sleep report after you wake up, a day report in the
+evening and a weekly report. A local AI model can write them; without one they
+are rule based.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import voluptuous as vol
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+)
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+
+from .assessment import KIND_SLEEP, KINDS, LEGACY_KIND_DAILY
+from .const import (
+    ATTR_CONFIG_ENTRY_ID,
+    ATTR_DRY_RUN,
+    ATTR_KIND,
+    ATTR_NOTIFY,
+    CONF_SLEEP_ENABLED,
+    DOMAIN,
+    LEGACY_DAILY_ENABLED,
+    LEGACY_DAILY_TIME,
+    SERVICE_GENERATE_REVIEW,
+)
+from .manager import HealthCoachManager
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = ["sensor"]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type HealthCoachConfigEntry = ConfigEntry[HealthCoachManager]
+
+SERVICE_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        # "daily" is the version 0.1 name of the sleep report.
+        vol.Optional(ATTR_KIND, default=KIND_SLEEP): vol.In((*KINDS, LEGACY_KIND_DAILY)),
+        vol.Optional(ATTR_NOTIFY): cv.boolean,
+        vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean,
+    }
+)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the integration's service."""
+
+    async def _generate_review(call: ServiceCall) -> ServiceResponse:
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if not entries:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_entry")
+        entry_id = call.data.get(ATTR_CONFIG_ENTRY_ID)
+        if entry_id is not None:
+            matches = [entry for entry in entries if entry.entry_id == entry_id]
+            if not matches:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="unknown_entry",
+                    translation_placeholders={"entry_id": entry_id},
+                )
+            entry = matches[0]
+        elif len(entries) == 1:
+            entry = entries[0]
+        else:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="entry_required"
+            )
+        manager: HealthCoachManager = entry.runtime_data
+        return await manager.async_generate_review(
+            call.data[ATTR_KIND],
+            notify=call.data.get(ATTR_NOTIFY),
+            dry_run=call.data[ATTR_DRY_RUN],
+        )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GENERATE_REVIEW,
+        _generate_review,
+        schema=SERVICE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate older config entries."""
+    if entry.version > 2:
+        return False
+    if entry.version == 1:
+        # Version 0.1 had one "daily" review at a fixed time. It becomes the sleep
+        # report (written after you wake up). The new day report starts disabled
+        # so an update never adds a notification you did not ask for.
+        options = dict(entry.options)
+        if LEGACY_DAILY_ENABLED in options:
+            options[CONF_SLEEP_ENABLED] = options.pop(LEGACY_DAILY_ENABLED)
+        options.pop(LEGACY_DAILY_TIME, None)
+        options.setdefault("day_enabled", False)
+        hass.config_entries.async_update_entry(entry, options=options, version=2)
+        _LOGGER.debug("Migrated Health Coach entry %s to version 2", entry.entry_id)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: HealthCoachConfigEntry) -> bool:
+    """Set up Health Coach from a config entry."""
+    manager = HealthCoachManager(hass, entry)
+    await manager.async_load()
+    entry.runtime_data = manager
+    entry.async_on_unload(manager.async_schedule())
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: HealthCoachConfigEntry) -> bool:
+    """Unload a config entry."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

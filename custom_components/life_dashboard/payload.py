@@ -124,6 +124,8 @@ HEALTH_ARRAYS: Final = frozenset(
         "walking_steadiness",
         "sleeping_wrist_temperature",
         "breathing_disturbances",
+        "body_mass_index",
+        "waist_circumference",
     }
 )
 
@@ -331,6 +333,27 @@ def parse_instant(value: Any) -> datetime:
     return parsed
 
 
+#: How far a request's timestamp may be from this clock for its answer to carry
+#: readings: the window the phone gives the answer's issued_at.
+FRESH_REQUEST: Final = timedelta(minutes=10)
+
+
+def is_fresh(data: dict[str, Any], now: datetime) -> bool:
+    """Whether the request was made within FRESH_REQUEST of now.
+
+    Only such a request is answered with readings. The signature has no time in it, so
+    a request someone captured verifies again later; without this check it would hand
+    out every new reading. A phone sends a heartbeat as soon as it makes it, so an
+    older one is a replay. An older sync comes from the outbox, or is a replay too, and
+    the phone asks again on its next sync. No usable timestamp is not fresh.
+    """
+    try:
+        made = parse_instant(data.get("timestamp"))
+    except ValueError:
+        return False
+    return abs(now - made) <= FRESH_REQUEST
+
+
 def _parse_date(value: Any) -> date:
     """Parse a YYYY-MM-DD day from the app."""
     if not isinstance(value, str):
@@ -426,6 +449,9 @@ _LATEST: Final[tuple[_Latest, ...]] = (
     _Latest("basal_metabolic_rate", "basal_metabolic_rate", "kilocalories_per_day"),
     _Latest("vo2_max", "vo2_max", "vo2_ml_per_min_per_kg"),
     _Latest("height", "height", "meters"),
+    # Body measures only Apple Health keeps (iPhone).
+    _Latest("body_mass_index", "body_mass_index", "kilograms_per_square_meter"),
+    _Latest("waist_circumference", "waist_circumference", "meters"),
     # Samples a bike computer, a power meter or a watch writes during a workout (Android).
     _Latest("power", "power", "watts"),
     _Latest("cycling_pedaling_cadence", "cycling_pedaling_cadence", "rpm"),
@@ -528,6 +554,10 @@ SENSOR_SPECS: Final[dict[str, SensorSpec]] = {
         SensorSpec("basal_metabolic_rate", "kcal/d", precision=0),
         SensorSpec("vo2_max", "mL/min/kg", precision=1),
         SensorSpec("height", "m", "distance", precision=2),
+        # kg/m², but a BMI is read as a plain number, and no device class fits.
+        SensorSpec("body_mass_index", None, precision=1),
+        # Three decimals for the half centimetre a tape measure reads.
+        SensorSpec("waist_circumference", "m", "distance", precision=3),
         # No power device class: with it Home Assistant offers the sensor where the power
         # of a house is asked for, and this is what legs put into a pedal.
         SensorSpec("power", "W", precision=0),
