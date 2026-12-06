@@ -11,7 +11,7 @@ packages:
 
 <<: !include .base.yaml
 
-## [ unable to flash via usb. ram error of some sort. ]
+## [ unable to FLASH via usb. ram error of some sort. ]
 esphome:
   name: $name
 esp32:
