@@ -100,7 +100,8 @@
     name: Motion Kitchen Occupancy
     entities:
       - binary_sensor.kt_human_sensor_moving_target
-      - binary_sensor.sr_human_sensor_moving_target
+      - binary_sensor.kt_rear_human_sensor_moving_target      
+#      - binary_sensor.sr_human_sensor_moving_target
 
   motion_showerroom_occupancy:
     name: Motion Shower Room Occupancy

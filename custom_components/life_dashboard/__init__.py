@@ -13,7 +13,6 @@ describes makes all of that harmless without keeping a record of uuids.
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -68,6 +67,7 @@ from .payload import (
     frame_answer,
     is_fresh,
     newest_totals_day,
+    parse_body,
     parse_payload,
     response_body,
     verify_signature,
@@ -576,9 +576,9 @@ def _make_handler(entry: LifeDashboardConfigEntry):
             return web.Response(status=401)
 
         try:
-            data = json.loads(body)
-        except ValueError:
-            _LOGGER.warning("Refused a payload for %s: the body is not JSON", entry.title)
+            data = parse_body(body)
+        except ValueError as err:
+            _LOGGER.warning("Refused a payload for %s: the body is not JSON (%s)", entry.title, err)
             return web.Response(status=400)
 
         if not isinstance(data, dict):

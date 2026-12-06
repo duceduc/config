@@ -188,6 +188,83 @@ def verify_signature(secret: str, body: bytes, header_value: str | None) -> bool
     return hmac.compare_digest(signature_for(secret, body), header_value)
 
 
+#: How deep arrays and objects may lie inside each other in a body (protocol R39).
+MAX_DEPTH: Final = 64
+#: The largest whole number every double holds exactly, 2^53 - 1.
+_SAFE: Final = 2**53 - 1
+# All of a JSON text that is not a bracket: a string with its escapes, and what lies
+# between brackets.
+_NOT_A_BRACKET = re.compile(r""""(?:[^"\\]|\\.)*+"?|[^][{}"]+""", re.DOTALL)
+
+
+def _depth(text: str) -> int:
+    """How deep the arrays and objects of a JSON text go, counted on the text itself:
+    the parser would run out of stack first. Brackets in a string don't count, and
+    counting stops just past MAX_DEPTH."""
+    level = deepest = 0
+    for bracket in _NOT_A_BRACKET.sub("", text):
+        level += 1 if bracket in "[{" else -1
+        if level > max(deepest, MAX_DEPTH):
+            return level
+        deepest = max(deepest, level)
+    return deepest
+
+
+def parse_body(body: bytes) -> Any:
+    """The body as JSON, read the way the protocol says (R29, R39), or ValueError.
+
+    UTF-8 only, a byte order mark in front skipped. Python's json takes more than JSON
+    unless told otherwise, and all of it is refused here: NaN and Infinity, a number no
+    double holds (1e400), half a surrogate pair in a string ("\\ud800"), which no
+    database stores, a name twice in one object, and nesting deeper than MAX_DEPTH,
+    which would otherwise be a RecursionError and a 500.
+    """
+
+    def not_json(text: str) -> Any:
+        raise ValueError(f"not JSON: {text}")
+
+    def finite(text: str) -> float:
+        value = float(text)
+        return value if math.isfinite(value) else not_json(text)
+
+    def whole(text: str) -> int | float:
+        value = int(text)
+        return value if abs(value) <= _SAFE else finite(text)
+
+    def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        names = [name for name, _ in pairs]
+        if len(set(names)) != len(names):
+            raise ValueError("a name twice in one object")
+        return dict(pairs)
+
+    text = body.decode("utf-8").removeprefix("﻿")
+    if _depth(text) > MAX_DEPTH:
+        raise ValueError(f"nested deeper than {MAX_DEPTH} levels")
+    data = json.loads(
+        text,
+        parse_constant=not_json,
+        parse_float=finite,
+        parse_int=whole,
+        object_pairs_hook=unique,
+    )
+    _whole_text(data)
+    return data
+
+
+def _whole_text(value: Any) -> None:
+    """ValueError on half a surrogate pair anywhere, in a name or a value: such a
+    string is not text, and nothing can store it. Depth is bounded by MAX_DEPTH."""
+    if isinstance(value, str):
+        value.encode("utf-8")  # UnicodeEncodeError is a ValueError
+    elif isinstance(value, dict):
+        for name, item in value.items():
+            name.encode("utf-8")
+            _whole_text(item)
+    elif isinstance(value, list):
+        for item in value:
+            _whole_text(item)
+
+
 def tile_hours(minutes: float) -> float:
     """Minutes as hours, rounded up at the fourth decimal: a tile cuts off the seconds, so
     386 minutes, stored as 6.43333 hours, would read 6h 25m."""
