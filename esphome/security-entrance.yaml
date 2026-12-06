@@ -14,6 +14,11 @@ esphome:
   name: $name
 esp32:
   board: nodemcu-32s
+  framework:
+    type: esp-idf
+    advanced:
+      sram1_as_iram: true # reclaim space
+      minimum_chip_revision: 3.1 # shrink firmware size
 
 sensor:
   - platform: wifi_signal
