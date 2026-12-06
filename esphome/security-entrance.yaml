@@ -8,6 +8,8 @@ packages:
 
 <<: !include .base.yaml #.244
 
+psram:  #neccessary after ESPHome update 2025_11_0
+
 esphome:
   name: $name
 esp32:
