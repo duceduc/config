@@ -10,7 +10,7 @@ packages:
 
 <<: !include .base.yaml
 
-
+# ip addess constantly falls off this device. using static ip address to try to fix it.
 wifi:
   ssid: !secret ssid
   min_auth_mode: WPA2
