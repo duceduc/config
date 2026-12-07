@@ -43,7 +43,7 @@ from ..const_config     import (TRIGGER, ZONE, BATTERY_STATUS, CONF_ENCODE_PASSW
                                 CONF_DISTANCE_BETWEEN_DEVICES, CONF_LOG_LEVEL,
                                 CONF_LOG_LEVEL_DEVICES, CONF_DISPLAY_ZONE_FORMAT,
                                 CONF_DEVICE_TRACKER_STATE_SOURCE, CONF_DISPLAY_GPS_LAT_LONG,
-                                CONF_PASSWORD_SRP_ENABLED, CONF_CENTER_IN_ZONE,
+                                CONF_CENTER_IN_ZONE,
                                 CONF_DISCARD_POOR_GPS_INZONE, CONF_WAZE_USED, CONF_WAZE_REGION,
                                 CONF_WAZE_MAX_DISTANCE, CONF_WAZE_MIN_DISTANCE, CONF_WAZE_REALTIME,
                                 CONF_WAZE_HISTORY_DATABASE_USED, CONF_WAZE_HISTORY_MAX_DISTANCE,
@@ -126,7 +126,6 @@ def initialize_directory_filenames():
     """ Set up common directories and file names """
 
 
-    # icloud3_config_dir                = f"{DOMAIN}.config"
     icloud3_config_dir                = f"{DOMAIN}"
     Gb.ha_config_directory            = Gb.hass.config.path()
     Gb.ha_storage_directory           = Gb.hass.config.path(STORAGE_DIR)
@@ -354,8 +353,6 @@ def initialize_global_variables():
     Gb.gps_accuracy_threshold       = DEFAULT_GENERAL_CONF[CONF_GPS_ACCURACY_THRESHOLD]
     Gb.old_location_threshold       = DEFAULT_GENERAL_CONF[CONF_OLD_LOCATION_THRESHOLD] * 60
     Gb.old_location_adjustment      = DEFAULT_GENERAL_CONF[CONF_OLD_LOCATION_ADJUSTMENT] * 60
-    # Gb.password_srp_enabled         = DEFAULT_TRACKING_CONF[CONF_PASSWORD_SRP_ENABLED]
-
     Gb.tfz_tracking_max_distance    = DEFAULT_GENERAL_CONF[CONF_TFZ_TRACKING_MAX_DISTANCE]
 
     Gb.is_waze_dist_method_used    = True
@@ -418,8 +415,6 @@ def set_global_variables_from_conf_parameters(evlog_msg=True):
         if Gb.www_evlog_js_directory not in Gb.conf_profile[CONF_PICTURE_WWW_DIRS]:
             list_add(Gb.conf_profile[CONF_PICTURE_WWW_DIRS], Gb.www_evlog_js_directory)
         Gb.picture_www_dirs             = Gb.conf_profile[CONF_PICTURE_WWW_DIRS]
-
-        Gb.password_srp_enabled         = Gb.conf_tracking[CONF_PASSWORD_SRP_ENABLED]
 
         Gb.um                           = Gb.conf_general[CONF_UNIT_OF_MEASUREMENT]
         Gb.time_format_12_hour          = Gb.conf_general[CONF_TIME_FORMAT].startswith('12')
@@ -1506,6 +1501,11 @@ def log_into_apple_accounts():
         if AppleAcct:
             AppleAcct.was_ha_display_orange_reauth_button_sent = False
 
+            # The AppleAcct and its session are reused ('Already logged in'). Remount the
+            # session's adapters in case 'icloud_requests_use_ipv4' was changed in Configure
+            if getattr(AppleAcct, 'iCloudSession', None):
+                AppleAcct.iCloudSession.mount_adapters()
+
         # Initial check to see if AppleAcct is available
         can_reuse_AppleAcct = (
             Gb.was_icloud3_reloaded is True
@@ -2317,13 +2317,18 @@ def _match_AppleAcct_devices_to_Device(AppleAcct, retry_match_devicenames=None):
         if AADev is None:
             list_add(unmatched_devicenames, conf_aadev_name)
 
+            # No device data was received (refreshClient 450), the device could not be
+            # checked. It is not an Unknown Apple Device, do not post the Repair.
+            if AppleAcct.is_location_data_refused:
+                continue
+
             post_config_error(
                 Source      = Device,
                 source_name = Device.fname,
                 error       = 'Unknown Apple Device',
                 error_item  = apple_user_dev(Device.conf_apple_acct_apple_id, conf_aadev_name),
-                message     = ( 'The Apple Device assigned to the iCloud3 Device could '
-                                'found in the Apple iCloud Data. Verify the correct '
+                message     = ( 'The Apple Device assigned to the iCloud3 Device could not '
+                                'be found in the Apple iCloud Data. Verify the correct '
                                 'Apple Device was selected for this iCloud3 Device.'),
                 details     = ( f"{CRLF_DOT}{Device.fname_devicename} > Apple Device: "
                                 f"{apple_user_dev(Device.conf_apple_acct_apple_id, conf_aadev_name)} "
@@ -2392,6 +2397,13 @@ def _refresh_icloud_data_retry(AppleAcct, missing_aadev_devices=None):
             if is_empty(missing_aadev_devices):
                 post_event("All Devices Found, Continuing with Setup")
                 return
+
+            # Apple is refusing the location requests (450). Each retry is another
+            # login + refresh and on a slow network takes several mins (5 retries took
+            # 32 mins, gkelly 12/03). The tracking loop keeps retrying after startup.
+            if AppleAcct.is_location_data_refused:
+                AppleAcct.post_location_refused_alert()
+                break
 
     except Exception as err:
         log_exception(err)
@@ -3256,7 +3268,13 @@ def _build_apple_acct_info_section(devicename, Device):
     icloud_dname = Device.conf_icloud_dname
 
     icloud_dname_msg = ''
-    if (Device.conf_apple_acct_apple_id in Gb.AppleAcct_by_apple_id
+    _AppleAcct = Gb.AppleAcct_by_apple_id.get(Device.conf_apple_acct_apple_id)
+    if (_AppleAcct is not None
+            and Device.verified_ICLOUD is False
+            and _AppleAcct.is_location_data_refused):
+        icloud_dname_msg = f" {RED_ALERT}NO APPLE LOCATION DATA (Code-450)"
+
+    elif (_AppleAcct is not None
             and Device.verified_ICLOUD is False):
         icloud_dname_msg = ERR_NOT_IN_AA
         log_error_msg(  f"UNKNOWN APPLE DEVICE > {Device.fname_devicename}, "

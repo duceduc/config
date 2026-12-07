@@ -48,6 +48,7 @@ from .workout_details import (
     PENDING_SECONDS,
     SESSION_FIGURES,
     apply_records,
+    retimed,
     session_amount,
     session_figures,
     summarize_exercise,
@@ -86,6 +87,9 @@ class Workout:
     #: active kcal and meters. They go before what the records add up to.
     kcal: float | None = None
     meters: float | None = None
+    #: The minutes of the session its pause and rest segments cover, which pace, speed and
+    #: cadence leave out. None when the app wrote none, as the iPhone never does.
+    paused_minutes: float | None = None
 
     @property
     def kind(self) -> str:
@@ -154,6 +158,9 @@ def _summary_fields(summary: dict[str, Any]) -> dict[str, Any]:
     meters = _finite_number(summary.get("lap_meters"))
     if meters is not None:
         fields["lap_meters"] = meters
+    paused = _finite_number(summary.get("paused_minutes"))
+    if paused is not None and paused > 0:
+        fields["paused_minutes"] = paused
     for name, limit in SESSION_FIGURES.items():
         if (amount := session_amount(summary.get(name), limit)) is not None:
             fields[name] = amount
@@ -178,7 +185,7 @@ def _row(workout: Workout) -> dict[str, Any]:
     }
     if workout.source:
         row["source"] = workout.source
-    for name in ("laps", "lap_meters", "sets", "repetitions", *SESSION_FIGURES):
+    for name in ("laps", "lap_meters", "sets", "repetitions", *SESSION_FIGURES, "paused_minutes"):
         if (value := getattr(workout, name)) is not None:
             row[name] = value
     if workout.exercises:
@@ -233,8 +240,9 @@ def keep_sessions(
     arrives again changes nothing, so a workout is in one of the two places and never in
     both. A past workout that is deleted and written again as it was, in one payload,
     stays as it is: its records are gone, and it would come back without its details.
-    One that comes again with only its own `kcal` or `meters` new or changed keeps its
-    details too, with those figures over them.
+    One that comes again with only its own `kcal`, `meters` or paused minutes new or
+    changed keeps its details too, with those figures over them and the pace, speed and
+    cadence over its active minutes again.
     """
     records = data.get("exercise")
     changed = False
@@ -276,7 +284,12 @@ def keep_sessions(
                     ):
                         # The same workout, now with other figures of its own. Its records
                         # are gone, so the details stay and only those figures go over them.
-                        past[key] = {**row, "details": _with_figures(known["details"], workout)}
+                        details = _with_figures(
+                            known["details"],
+                            workout,
+                            retime=known.get("paused_minutes") != row.get("paused_minutes"),
+                        )
+                        past[key] = {**row, "details": details}
                         changed = True
                     else:
                         # New, or edited: its records get their few hours from now.
@@ -310,16 +323,26 @@ def _bare(row: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in row.items() if key not in ("received", "details")}
 
 
+#: What a row holds that the details can follow without the records: the session's own
+#: figures, and the time it was paused.
+_OWN_FIGURES: Final = (*SESSION_FIGURES, "paused_minutes")
+
+
 def _without_figures(row: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in row.items() if key not in SESSION_FIGURES}
+    return {key: value for key, value in row.items() if key not in _OWN_FIGURES}
 
 
-def _with_figures(details: dict[str, Any], workout: Workout) -> dict[str, Any]:
+def _with_figures(details: dict[str, Any], workout: Workout, *, retime: bool) -> dict[str, Any]:
     """Kept details with the session's own figures over them. A distance of its own takes
-    the pace and speed of the old one away, which no longer belong to it."""
+    the pace and speed of the old one away, which no longer belong to it. With `retime`,
+    the paused time changed, so the pace, speed and cadence are worked out again from the
+    distance and steps the details hold."""
     figures = session_figures(workout)
     stale = ("pace_min_per_km", "pace", "speed_kmh") if "distance_km" in figures else ()
-    return {**{key: value for key, value in details.items() if key not in stale}, **figures}
+    kept = {key: value for key, value in details.items() if key not in stale}
+    if retime:
+        kept = retimed(kept, workout)
+    return {**kept, **figures}
 
 
 def _finished(row: dict[str, Any], workout: Workout, pool: dict[str, Any] | None) -> dict[str, Any]:

@@ -17,16 +17,28 @@ input_number:
     step: 1
 
 sensor:
+# average integration moved it ui, but still can use yaml to created new sensors, but will need to move to ui afterwards.
+
   - platform: average
     name: "average_house_temperature"
-#    start: '{{ 0 }}'
-#    end: '{{ now() }}'
     precision: 1
+    duration:
+      minutes: 15
     entities:
       - sensor.lr_radar_temperature
       - sensor.living_airfreshener_temperature
       - sensor.bt_proxy_computer_temperature
       - sensor.kt_human_sensor_temperature
+
+  - platform: average
+    name: "average_mdf_temperature"
+    precision: 1
+    duration:
+      minutes: 15
+    entities:
+      - sensor.security_mdf_temperature
+      - sensor.gk_airfreshener_temperature
+
 
   - platform: history_stats
     name: Rainsensor flips

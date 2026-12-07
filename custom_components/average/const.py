@@ -2,7 +2,7 @@
 The Average Sensor.
 
 For more details about this sensor, please refer to the documentation at
-https://github.com/Limych/ha-average/
+https://github.com/Wheemer/ha-average/
 """
 
 from datetime import timedelta
@@ -13,8 +13,8 @@ from homeassistant.const import Platform
 # Base component constants
 NAME: Final = "Average Sensor"
 DOMAIN: Final = "average"
-VERSION: Final = "2.4.1-alpha"
-ISSUE_URL: Final = "https://github.com/Limych/ha-average/issues"
+VERSION: Final = "2.5.1"
+ISSUE_URL: Final = "https://github.com/Wheemer/ha-average/issues"
 
 STARTUP_MESSAGE: Final = f"""
 -------------------------------------------------------------------
@@ -37,6 +37,8 @@ CONF_DURATION: Final = "duration"
 CONF_PRECISION: Final = "precision"
 CONF_PERIOD_KEYS: Final = [CONF_START, CONF_END, CONF_DURATION]
 CONF_PROCESS_UNDEF_AS: Final = "process_undef_as"
+CONF_MAX_SOURCE_AGE: Final = "max_source_age"
+CONF_REQUIRE_ALL_SOURCES: Final = "require_all_sources"
 
 # Defaults
 DEFAULT_NAME: Final = "Average"
@@ -71,3 +73,16 @@ ATTR_TO_PROPERTY: Final = [
 
 
 UPDATE_MIN_TIME: Final = timedelta(seconds=20)
+
+CONF_IGNORE_UNDEF: Final = "ignore_undef"
+CONF_CALCULATE_TO_NOW_UNDEF: Final = "calculate_to_now_undef"
+
+CONF_WEIGHTS: Final = "weights"
+
+CONF_SOURCE_ATTRIBUTES: Final = "source_attributes"
+
+# Recorder safety limits, configurable through YAML and the options flow.
+CONF_MAX_HISTORY_PERIOD: Final = "max_history_period"
+CONF_HISTORY_QUERY_TIMEOUT: Final = "history_query_timeout"
+DEFAULT_MAX_HISTORY_PERIOD: Final = timedelta(days=31)
+DEFAULT_HISTORY_QUERY_TIMEOUT: Final = timedelta(seconds=60)

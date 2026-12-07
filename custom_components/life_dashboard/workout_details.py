@@ -36,6 +36,10 @@ An exercise record can also say what the session burned and covered itself, as `
 records. When it is there it goes before what the records add up to, for the active
 calories and for the distance with the pace or speed that follow from it.
 
+Pace, speed and cadence are over the time the workout was going: the session's length
+without its pauses and rests, which the recording app writes as segments inside the session
+(Android only). A runner who stood still at a traffic light gets the pace the watch shows.
+
 Nothing here imports from Home Assistant.
 """
 
@@ -69,6 +73,9 @@ SPEED_KINDS: Final = frozenset({"biking", "biking_stationary"})
 
 #: Health Connect's ExerciseSegment constants for a pause (39) and a rest (44), which are not sets.
 NOT_A_SET: Final = frozenset({"39", "44"})
+#: Pace, speed and cadence leave the pauses and rests out only when at least this many minutes
+#: are left; less than that says more about the segments than about the workout.
+MIN_ACTIVE_MINUTES: Final = 1.0
 #: At most this many exercises are listed for one workout.
 MAX_EXERCISES: Final = 20
 
@@ -525,13 +532,47 @@ def _distance_details(meters: float, minutes: float, kind: str) -> dict[str, Any
     return details
 
 
+def active_minutes(workout: Any) -> float:
+    """The minutes of a workout that pace, speed and cadence are over: its length without
+    its pauses and rests. The whole length when it had none, or when they leave less than
+    MIN_ACTIVE_MINUTES, as for a session that was paused from start to end."""
+    minutes = workout.minutes
+    paused = workout.paused_minutes
+    if paused is not None and paused > 0 and minutes - paused >= MIN_ACTIVE_MINUTES:
+        return minutes - paused
+    return minutes
+
+
+def _cadence(steps: float, minutes: float, kind: str) -> dict[str, Any]:
+    if kind in PACE_KINDS and minutes > 0:
+        return {"cadence_spm": round(steps / minutes)}
+    return {}
+
+
+#: The details that follow from the minutes a workout was going.
+TIMED_KEYS: Final = ("pace_min_per_km", "pace", "speed_kmh", "cadence_spm")
+
+
+def retimed(details: dict[str, Any], workout: Any) -> dict[str, Any]:
+    """Kept details with the pace, speed and cadence over the workout's active minutes
+    again, from the distance and steps they hold: for a past workout whose records are gone
+    and that comes again with other pauses than it had."""
+    kept = {key: value for key, value in details.items() if key not in TIMED_KEYS}
+    minutes = active_minutes(workout)
+    if (km := _number(details.get("distance_km"))) is not None:
+        kept.update(_distance_details(km * 1000, minutes, workout.kind))
+    if (steps := _number(details.get("steps"))) is not None:
+        kept.update(_cadence(steps, minutes, workout.kind))
+    return kept
+
+
 def session_figures(workout: Any) -> dict[str, Any]:
     """The details the session's own `kcal` and `meters` give, without any other record."""
     details: dict[str, Any] = {}
     if workout.kcal is not None:
         details["active_calories"] = round(workout.kcal)
     if workout.meters is not None:
-        details.update(_distance_details(workout.meters, workout.minutes, workout.kind))
+        details.update(_distance_details(workout.meters, active_minutes(workout), workout.kind))
     return details
 
 
@@ -539,7 +580,8 @@ def workout_details(pool: dict[str, Any] | None, workout: Any) -> dict[str, Any]
     """The attributes a workout's records justify; a key without data is left out.
 
     What the session says itself goes first: its `kcal` for the active calories, its
-    `meters` for the distance and the pace or speed. Without them the records count.
+    `meters` for the distance and the pace or speed. Without them the records count. Pace,
+    speed and cadence are over the active minutes, without the pauses and rests.
     """
     start, end = workout.start.timestamp(), workout.end.timestamp()
     add = (pool or {}).get("add", {})
@@ -562,7 +604,7 @@ def workout_details(pool: dict[str, Any] | None, workout: Any) -> dict[str, Any]
         meters = amounts["distance"]
     if meters is None and workout.lap_meters:
         meters = workout.lap_meters
-    minutes = workout.minutes
+    minutes = active_minutes(workout)
     if meters is not None:
         details.update(_distance_details(meters, minutes, kind))
 
@@ -575,8 +617,7 @@ def workout_details(pool: dict[str, Any] | None, workout: Any) -> dict[str, Any]
     steps = amounts["steps"]
     if steps is not None:
         details["steps"] = round(steps)
-        if kind in PACE_KINDS and minutes > 0:
-            details["cadence_spm"] = round(steps / minutes)
+        details.update(_cadence(steps, minutes, kind))
 
     if workout.laps:
         details["laps"] = workout.laps
@@ -600,12 +641,52 @@ def workout_details(pool: dict[str, Any] | None, workout: Any) -> dict[str, Any]
 # --- What an exercise record carries inside it -----------------------------------------
 
 
+def _segment_code(segment: dict[str, Any]) -> str:
+    code = segment.get("type")
+    return str(code) if isinstance(code, (str, int)) and not isinstance(code, bool) else ""
+
+
+def _paused_seconds(record: dict[str, Any], segments: list[Any]) -> float:
+    """How long the session was paused or resting, as the time its pause and rest segments
+    cover inside the session's own start and end. Time covered by more than one counts
+    once; a segment that cannot be read, or ends before it starts, does not count."""
+    try:
+        start = parse_instant(record.get("start_time"))
+        end = parse_instant(record.get("end_time"))
+    except ValueError:
+        return 0.0
+    spans = []
+    for segment in segments:
+        if not isinstance(segment, dict) or _segment_code(segment) not in NOT_A_SET:
+            continue
+        try:
+            lo = max(parse_instant(segment.get("start_time")), start)
+            hi = min(parse_instant(segment.get("end_time")), end)
+        except ValueError:
+            continue
+        if hi > lo:
+            spans.append((lo, hi))
+    total = 0.0
+    current: tuple[datetime, datetime] | None = None
+    for lo, hi in sorted(spans):
+        if current is None or lo > current[1]:
+            if current is not None:
+                total += (current[1] - current[0]).total_seconds()
+            current = (lo, hi)
+        elif hi > current[1]:
+            current = (current[0], hi)
+    if current is not None:
+        total += (current[1] - current[0]).total_seconds()
+    return total
+
+
 def summarize_exercise(record: dict[str, Any]) -> dict[str, Any]:
     """Laps and sets of an exercise record, as the few numbers a workout keeps of them.
 
     laps and lap_meters (the sum of the laps that have a length); sets, the segments that
-    are not a rest or a pause, with their repetitions, in total and per exercise type.
-    And the session's own `kcal` and `meters`, when they say something that can be used.
+    are not a rest or a pause, with their repetitions, in total and per exercise type;
+    paused_minutes, the time the rests and pauses cover. And the session's own `kcal` and
+    `meters`, when they say something that can be used.
     """
     summary: dict[str, Any] = {}
     for name, limit in SESSION_FIGURES.items():
@@ -627,8 +708,7 @@ def summarize_exercise(record: dict[str, Any]) -> dict[str, Any]:
         for segment in segments:
             if not isinstance(segment, dict):
                 continue
-            code = segment.get("type")
-            code = str(code) if isinstance(code, (str, int)) and not isinstance(code, bool) else ""
+            code = _segment_code(segment)
             if code in NOT_A_SET:
                 continue
             reps = segment.get("repetitions")
@@ -645,4 +725,6 @@ def summarize_exercise(record: dict[str, Any]) -> dict[str, Any]:
             listed = [[code, n, reps] for code, (n, reps) in exercises.items() if code]
             if listed:
                 summary["exercises"] = listed[:MAX_EXERCISES]
+        if (paused := _paused_seconds(record, segments)) > 0:
+            summary["paused_minutes"] = paused / 60
     return summary

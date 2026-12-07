@@ -25,9 +25,10 @@ template:
         state: "{{ state_attr('sensor.speedtest_result', 'time_run') }}"
 
 sensor:
-
+# average integration moved to UI
 # Speedtest Average custom component
 # {{ now().replace(hour=0).replace(minute=0).replace(second=0) }}
+
   - platform: average
     name: "Speedtest Download Average"
     start: '{{ 0 }}'

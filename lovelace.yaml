@@ -50,7 +50,7 @@
         type: module
       - url: /local/custom_ui/weather-card.js?v=2
         type: module
-      - url: /local/custom_ui/honeycomb-menu.js?v=8
+      - url: /local/custom_ui/honeycomb-menu.js?v=9
         type: module
       - url: /local/custom_ui/life-dashboard-sleep-card.js?v2
         type: module
@@ -60,7 +60,7 @@
 
       - url: /local/custom_ui/vertical-stack-in-card.js?v=3
         type: js
-      - url: /local/custom_ui/floorplan.js?v=2
+      - url: /local/custom_ui/floorplan.js?v=3
         type: js
       - url: /local/custom_ui/auto-entities.js?v=2
         type: js
