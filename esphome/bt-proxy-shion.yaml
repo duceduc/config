@@ -10,6 +10,18 @@ packages:
 
 <<: !include .base.yaml
 
+
+wifi:
+  ssid: !secret ssid
+  min_auth_mode: WPA2
+  password: !secret ssid_pwd
+  fast_connect : true
+  manual_ip:
+    static_ip: 192.168.1.88
+    subnet: 255.255.255.0
+    gateway: 192.168.1.1
+
+
 esphome:
   name: $name
   platformio_options:
