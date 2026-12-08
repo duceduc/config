@@ -3,7 +3,7 @@ substitutions:
   name: security-mdf
 #  ssid: !secret ssid2
 
-<<: !include .base.yaml #.249
+<<: !include .base.yaml
 
 psram:  #neccessary after ESPHome update 2025_11_0
 
