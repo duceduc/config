@@ -5,20 +5,6 @@ substitutions:
 <<: !include .base.yaml #.221
 <<: !include .base.sensors.yaml
 
-
-
-
-
-wifi:
-  ssid: !secret ssid 
-  min_auth_mode: WPA2
-  password: !secret ssid_pwd
-  #use_address: 192.168.1.221
-
-
-
-
-
 packages:
   esphome.bluetooth-proxy: github://esphome/bluetooth-proxies/esp32-generic/esp32-generic.yaml@main
 
