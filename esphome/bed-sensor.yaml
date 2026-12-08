@@ -18,6 +18,7 @@ wifi:
   min_auth_mode: WPA2
   password: !secret ssid_pwd
   fast_connect : true
+  use_address: 192.168.1.90
   manual_ip:
     static_ip: 192.168.1.90
     subnet: 255.255.255.0
