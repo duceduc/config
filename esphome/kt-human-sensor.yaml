@@ -10,6 +10,11 @@ packages:
 
 <<: !include .base.yaml
 
+
+
+
+
+
 esphome:
   name: $name
 esp8266:
