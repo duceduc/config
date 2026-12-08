@@ -17,12 +17,14 @@ from homeassistant.util.unit_conversion import (
     DurationConverter,
     EnergyConverter,
     MassConverter,
+    PressureConverter,
 )
 
 from .const import (
     CONF_ACTIVE_ENERGY,
     CONF_BODY_FAT,
     CONF_DEEP,
+    CONF_DIASTOLIC,
     CONF_DISTANCE,
     CONF_EXERCISE,
     CONF_FLIGHTS,
@@ -33,6 +35,7 @@ from .const import (
     CONF_SLEEP,
     CONF_SPO2,
     CONF_STEPS,
+    CONF_SYSTOLIC,
     CONF_WEIGHT,
 )
 
@@ -74,6 +77,8 @@ _ALIASES = {
     "kilocalorie": "kcal",
     "calories": "kcal",
     "cal": "cal",
+    "mmhg": "mmHg",
+    "millimeters of mercury": "mmHg",
     "percent": "%",
     "pct": "%",
     "beats/min": "bpm",
@@ -131,6 +136,11 @@ def to_kcal(value: float, unit: str | None) -> float | None:
     return _convert(EnergyConverter, value, unit, "kcal")
 
 
+def to_mmhg(value: float, unit: str | None) -> float | None:
+    """Convert a pressure to millimetres of mercury (no unit means mmHg)."""
+    return _convert(PressureConverter, value, unit, "mmHg")
+
+
 def to_percent(value: float, unit: str | None) -> float | None:
     """Return a percentage; a fraction in the 0..1 range stays as reported."""
     unit = _canonical(unit)
@@ -167,6 +177,8 @@ _NORMALISERS: dict[str, Callable[[float, str | None], float | None]] = {
     CONF_FLIGHTS: to_count,
     CONF_DISTANCE: to_km,
     CONF_ACTIVE_ENERGY: to_kcal,
+    CONF_SYSTOLIC: to_mmhg,
+    CONF_DIASTOLIC: to_mmhg,
 }
 
 # Statistics unit class and target unit per key, so rolling averages are
@@ -180,6 +192,8 @@ STATISTICS_UNITS: dict[str, dict[str, str]] = {
     CONF_WEIGHT: {"mass": "kg"},
     CONF_LEAN: {"mass": "kg"},
     CONF_DISTANCE: {"distance": "km"},
+    CONF_SYSTOLIC: {"pressure": "mmHg"},
+    CONF_DIASTOLIC: {"pressure": "mmHg"},
 }
 
 

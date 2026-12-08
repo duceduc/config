@@ -8,9 +8,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     EventStateChangedData,
@@ -41,12 +43,14 @@ from .const import (
     CONF_DAY_ENABLED,
     CONF_DAY_TIME,
     CONF_DEEP,
+    CONF_DIASTOLIC,
     CONF_DISTANCE,
     CONF_EXERCISE,
     CONF_FLIGHTS,
     CONF_HEIGHT,
     CONF_HRV,
     CONF_LEAN,
+    CONF_NOTIFICATION_STYLE,
     CONF_NOTIFICATION_URL,
     CONF_NOTIFY_ACTION,
     CONF_REM,
@@ -60,6 +64,7 @@ from .const import (
     CONF_SLEEP_WINDOW_START,
     CONF_SPO2,
     CONF_STEPS,
+    CONF_SYSTOLIC,
     CONF_WEEKLY_DAY,
     CONF_WEEKLY_ENABLED,
     CONF_WEEKLY_TIME,
@@ -76,6 +81,8 @@ from .const import (
     SENSOR_KEYS,
     SIGNAL_REVIEW_UPDATED,
     STORAGE_VERSION,
+    STYLE_AUTO,
+    STYLE_SUMMARY,
     WEEKDAYS,
 )
 from .statistics import (
@@ -88,6 +95,8 @@ from .units import STATISTICS_UNITS, normalise
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
+
+    from .overview import Overview
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -110,6 +119,7 @@ class ReviewResult:
     generated_at: datetime
     ai_used: bool = True
     ai_error: str | None = None
+    summary: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON friendly representation."""
@@ -122,6 +132,7 @@ class ReviewResult:
             "generated_at": self.generated_at.isoformat(),
             "ai_used": self.ai_used,
             "ai_error": self.ai_error,
+            "summary": self.summary,
         }
 
 
@@ -147,6 +158,7 @@ class HealthCoachManager:
         self.hass = hass
         self.entry = entry
         self.last_reviews: dict[str, ReviewResult] = {}
+        self.overview: Overview  # set during entry setup
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )
@@ -219,6 +231,13 @@ class HealthCoachManager:
             return None
         return (dt_util.utcnow() - state.last_changed).total_seconds() / 3600
 
+    def _recent_pressure(self, key: str) -> float | None:
+        """Return a blood pressure value unless it has not changed for a week."""
+        age = self._age_hours(key)
+        if age is None or age > BASELINE_DAYS * 24:
+            return None
+        return self._float(key)
+
     def has_sleep_data(self) -> bool:
         """Return True when the sleep sensor currently has a value."""
         return self._float(CONF_SLEEP) is not None
@@ -253,6 +272,8 @@ class HealthCoachManager:
             distance_km=self._float(CONF_DISTANCE),
             flights=self._float(CONF_FLIGHTS),
             active_energy_kcal=self._float(CONF_ACTIVE_ENERGY),
+            systolic=self._recent_pressure(CONF_SYSTOLIC),
+            diastolic=self._recent_pressure(CONF_DIASTOLIC),
         )
         keys = {
             "sleep": CONF_SLEEP,
@@ -260,6 +281,8 @@ class HealthCoachManager:
             "hrv": CONF_HRV,
             "weight": CONF_WEIGHT,
             "body_fat": CONF_BODY_FAT,
+            "systolic": CONF_SYSTOLIC,
+            "diastolic": CONF_DIASTOLIC,
         }
         entities = {name: mapped[conf] for name, conf in keys.items() if conf in mapped}
         units = {name: STATISTICS_UNITS.get(conf) for name, conf in keys.items()}
@@ -284,6 +307,8 @@ class HealthCoachManager:
             steps_typical=typical.get("steps"),
             exercise_typical=typical.get("exercise"),
             distance_typical=typical.get("distance"),
+            systolic=means.get("systolic"),
+            diastolic=means.get("diastolic"),
         )
         return metrics, baselines
 
@@ -341,7 +366,9 @@ class HealthCoachManager:
         except HomeAssistantError as err:
             _LOGGER.warning("The AI Task entity failed, using the rule-based report: %s", err)
             return build_plain_report(assessment), False, str(err)
-        text = f"{ai_text}\n\n{assessment.body_line}" if assessment.body_line else ai_text
+        # The urgent warning is fixed text: never left to the model to word or omit.
+        parts = (assessment.urgent_note, ai_text, assessment.body_line)
+        text = "\n\n".join(part for part in parts if part)
         return text, True, None
 
     async def async_generate_review(
@@ -377,6 +404,7 @@ class HealthCoachManager:
             generated_at=dt_util.utcnow(),
             ai_used=ai_used,
             ai_error=ai_error,
+            summary=assessment.summary,
         )
         self.last_reviews[kind] = result
         async_dispatcher_send(self.hass, self.signal)
@@ -388,19 +416,44 @@ class HealthCoachManager:
             await self._async_notify(result)
         return result.as_dict()
 
+    def _wants_summary(self, action: str) -> bool:
+        style = self.config.get(CONF_NOTIFICATION_STYLE, STYLE_AUTO)
+        if style == STYLE_AUTO:
+            return action.startswith("notify.mobile_app_")
+        return style == STYLE_SUMMARY
+
     async def _async_notify(self, result: ReviewResult) -> None:
-        """Send the report through the configured notify action."""
+        """Send the report through the configured notify action or notify entity."""
         action = self.config.get(CONF_NOTIFY_ACTION)
         if not action or "." not in action:
             return
-        domain, service = action.split(".", 1)
-        data: dict[str, Any] = {"title": TITLES[result.kind], "message": result.text}
-        if url := self.config.get(CONF_NOTIFICATION_URL):
-            data["data"] = {"url": url, "tag": f"{DOMAIN}_{result.kind}"}
+        domain, name = action.split(".", 1)
+        message = result.text
+        if result.summary and self._wants_summary(action):
+            message = result.summary
+        data: dict[str, Any] = {"title": TITLES[result.kind], "message": message}
+        if not self.hass.services.has_service(domain, name) and self.hass.states.get(action):
+            # A notify entity: it takes only a title and a message.
+            domain, name = "notify", "send_message"
+            data["entity_id"] = action
+        elif action.startswith("notify.mobile_app_"):
+            # Without a link, tapping opens the report itself. iOS reads "url",
+            # Android reads "clickAction".
+            url = self.config.get(CONF_NOTIFICATION_URL) or self._report_link(result.kind)
+            data["data"] = {"url": url, "clickAction": url, "tag": f"{DOMAIN}_{result.kind}"}
+        elif url := self.config.get(CONF_NOTIFICATION_URL):
+            data["data"] = {"url": url}
         try:
-            await self.hass.services.async_call(domain, service, data, blocking=True)
-        except HomeAssistantError as err:
+            await self.hass.services.async_call(domain, name, data, blocking=True)
+        except (HomeAssistantError, vol.Invalid) as err:
             _LOGGER.warning("Could not send the report notification: %s", err)
+
+    def _report_link(self, kind: str) -> str:
+        """Return a link that opens the report sensor's details."""
+        registry = er.async_get(self.hass)
+        unique_id = f"{self.entry.entry_id}_review_{kind}"
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+        return f"/?more-info-entity-id={entity_id}" if entity_id else "/"
 
     # -- once per day --------------------------------------------------
 

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -16,6 +17,8 @@ from homeassistant.util import dt as dt_util
 from .assessment import KIND_DAY, KIND_SLEEP, KIND_WEEKLY, normalise_kind
 from .const import DOMAIN
 from .manager import HealthCoachManager, ReviewResult
+from .ratings import CHECK, GOOD, WATCH, overall
+from .trends import build_trends
 
 if TYPE_CHECKING:
     from . import HealthCoachConfigEntry
@@ -33,6 +36,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up the report sensors."""
     async_add_entities(HealthCoachReviewSensor(entry.runtime_data, kind) for kind in KINDS)
+    async_add_entities([HealthCoachOverviewSensor(entry.runtime_data)])
 
 
 class HealthCoachReviewSensor(SensorEntity, RestoreEntity):
@@ -82,6 +86,7 @@ class HealthCoachReviewSensor(SensorEntity, RestoreEntity):
             "flags": list(review.flags),
             "ai_used": review.ai_used,
             "ai_error": review.ai_error,
+            "summary": review.summary,
         }
 
     async def async_added_to_hass(self) -> None:
@@ -114,9 +119,65 @@ class HealthCoachReviewSensor(SensorEntity, RestoreEntity):
                 generated_at=generated,
                 ai_used=attributes.get("ai_used", True),
                 ai_error=attributes.get("ai_error"),
+                summary=attributes.get("summary", ""),
             )
         )
 
     @callback
     def _handle_update(self) -> None:
         self.async_write_ha_state()
+
+
+class HealthCoachOverviewSensor(SensorEntity):
+    """The worst rating right now; every measurement's colour is an attribute."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "overview"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [GOOD, WATCH, CHECK]
+    _attr_should_poll = False
+    _unrecorded_attributes = frozenset({"items", "reports", "trends"})
+
+    def __init__(self, manager: HealthCoachManager) -> None:
+        """Initialize."""
+        self._manager = manager
+        entry_id = manager.entry.entry_id
+        self._attr_unique_id = f"{entry_id}_overview"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry_id)},
+            name="Health Coach",
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return good, watch or check."""
+        return overall(self._manager.overview.items)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the rated measurements and where the reports are."""
+        registry = er.async_get(self.hass)
+        entry_id = self._manager.entry.entry_id
+        reports = {
+            kind: entity_id
+            for kind in (KIND_SLEEP, KIND_DAY, KIND_WEEKLY)
+            if (
+                entity_id := registry.async_get_entity_id(
+                    "sensor", DOMAIN, f"{entry_id}_review_{kind}"
+                )
+            )
+        }
+        return {
+            "health_coach_overview": True,
+            "entry_id": entry_id,
+            "items": self._manager.overview.items,
+            "reports": reports,
+            "trends": build_trends(self._manager.sensor_map),
+        }
+
+    async def async_added_to_hass(self) -> None:
+        """Update when the ratings or a report change."""
+        self.async_on_remove(
+            async_dispatcher_connect(self.hass, self._manager.signal, self.async_write_ha_state)
+        )

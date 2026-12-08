@@ -35,6 +35,8 @@ from .const import (
     SERVICE_GENERATE_REVIEW,
 )
 from .manager import HealthCoachManager
+from .overview import Overview
+from .panel import async_update_panel
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -119,10 +121,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: HealthCoachConfigEntry) 
     await manager.async_load()
     entry.runtime_data = manager
     entry.async_on_unload(manager.async_schedule())
+    manager.overview = Overview(hass, manager)
+    await manager.overview.async_refresh()
+    entry.async_on_unload(manager.overview.async_start())
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await async_update_panel(hass)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HealthCoachConfigEntry) -> bool:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        # A reload adds it again; a removed or disabled entry leaves no page behind.
+        await async_update_panel(hass, exclude_entry_id=entry.entry_id)
+    return unloaded

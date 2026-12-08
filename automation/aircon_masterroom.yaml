@@ -110,7 +110,7 @@
   mode: single  
   triggers:
     - trigger: state
-      entity_id: binary_sensor.masterroom_occupied
+      entity_id: binary_sensor.masterroom_occupied, binary_sensor.mr_human_sensor_moving_target
   conditions:
     - condition: template # disable motion light
       value_template: "{{ not is_state('input_boolean.disable_motion_lights', 'on') }}"  

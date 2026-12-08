@@ -13,7 +13,7 @@ from homeassistant.const import Platform
 # Base component constants
 NAME: Final = "Average Sensor"
 DOMAIN: Final = "average"
-VERSION: Final = "2.5.1"
+VERSION: Final = "2.5.2"
 ISSUE_URL: Final = "https://github.com/Wheemer/ha-average/issues"
 
 STARTUP_MESSAGE: Final = f"""
@@ -82,7 +82,7 @@ CONF_WEIGHTS: Final = "weights"
 CONF_SOURCE_ATTRIBUTES: Final = "source_attributes"
 
 # Recorder safety limits, configurable through YAML and the options flow.
+CONF_DEFAULT_ENTITY_ID: Final = "default_entity_id"
 CONF_MAX_HISTORY_PERIOD: Final = "max_history_period"
 CONF_HISTORY_QUERY_TIMEOUT: Final = "history_query_timeout"
-DEFAULT_MAX_HISTORY_PERIOD: Final = timedelta(days=31)
 DEFAULT_HISTORY_QUERY_TIMEOUT: Final = timedelta(seconds=60)

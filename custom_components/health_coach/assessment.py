@@ -35,6 +35,20 @@ ACTIVITY_LOW_RATIO = 0.7
 ACTIVITY_HIGH_RATIO = 1.3
 ACTIVITY_MAX_PERCENT_RATIO = 3.0  # above this a percentage is silly, say "well above"
 FRESH_WEIGH_IN_HOURS = 24
+# Blood pressure in mmHg, for readings taken at home. Normal, elevated and high
+# follow the 2024 ESC guideline (home values: under 120/70, up to 135/85, and
+# 135/85 or higher). Low is the NHS definition (under 90/60). 180/120 or higher
+# is the level NHS services treat as needing urgent attention.
+BP_LOW = (90, 60)
+BP_ELEVATED = (120, 70)
+BP_HIGH = (135, 85)
+BP_VERY_HIGH = (180, 120)
+BP_URGENT_NOTE = (
+    "IMPORTANT: this blood pressure reading is very high. Rest for 5 minutes and "
+    "measure again. If it is still 180/120 or higher, or you have chest pain, "
+    "breathlessness, weakness, changes in vision or a severe headache, get urgent "
+    "medical help now."
+)
 
 KIND_SLEEP = "sleep"
 KIND_DAY = "day"
@@ -84,6 +98,8 @@ class Metrics:
     distance_km: float | None = None
     flights: float | None = None
     active_energy_kcal: float | None = None
+    systolic: float | None = None
+    diastolic: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +114,8 @@ class Baselines:
     steps_typical: float | None = None
     exercise_typical: float | None = None
     distance_typical: float | None = None
+    systolic: float | None = None
+    diastolic: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,12 +126,19 @@ class Assessment:
     lines: tuple[str, ...]
     flags: tuple[str, ...]
     body_line: str
+    summary: str = ""
+
+    @property
+    def urgent_note(self) -> str:
+        """Return the fixed warning for a very high blood pressure, or ''."""
+        return BP_URGENT_NOTE if "bp_very_high" in self.flags else ""
 
     @property
     def needs_doctor_note(self) -> bool:
         """Return True when oxygen is low or two or more recovery flags are set."""
         recovery = len(RECOVERY_FLAGS.intersection(self.flags))
-        return "spo2_low" in self.flags or recovery >= 2
+        pressure = {"bp_high", "bp_very_high"}.intersection(self.flags)
+        return "spo2_low" in self.flags or bool(pressure) or recovery >= 2
 
 
 def format_hours_minutes(minutes: float | None) -> str:
@@ -241,6 +266,78 @@ def vs_usual(value: float, usual: float | None, unit: str = "") -> str:
     else:
         word = "about usual"
     return f"; {round(ratio * 100)}% of your usual {_num(usual)}{suffix} ({word})"
+
+
+def blood_pressure_label(systolic: float, diastolic: float) -> tuple[str, str | None]:
+    """Label one home reading. The worse of the two numbers decides."""
+    if systolic >= BP_VERY_HIGH[0] or diastolic >= BP_VERY_HIGH[1]:
+        return "VERY HIGH (180/120 or higher)", "bp_very_high"
+    if systolic >= BP_HIGH[0] or diastolic >= BP_HIGH[1]:
+        return "HIGH (135/85 or higher at home)", "bp_high"
+    if systolic < BP_LOW[0] or diastolic < BP_LOW[1]:
+        return "LOW (under 90/60)", "bp_low"
+    if systolic >= BP_ELEVATED[0] or diastolic >= BP_ELEVATED[1]:
+        return "ELEVATED (120/70 up to 135/85)", "bp_elevated"
+    return "normal", None
+
+
+def _pressure_lines(m: Metrics, b: Baselines, flags: list[str]) -> list[str]:
+    if m.systolic is None or m.diastolic is None:
+        return []
+    label, flag = blood_pressure_label(m.systolic, m.diastolic)
+    if flag:
+        flags.append(flag)
+    average = ""
+    if b.systolic is not None and b.diastolic is not None:
+        average = f"; 7-day average {_num(b.systolic)}/{_num(b.diastolic)}"
+    return [
+        f"- Blood pressure (latest reading): {_num(m.systolic)}/{_num(m.diastolic)} mmHg "
+        f"= {label}{average}"
+    ]
+
+
+# Short wording of each flag, for the phone notification.
+SHORT_FLAGS = {
+    "bp_very_high": "blood pressure VERY HIGH",
+    "spo2_low": "oxygen below 95%",
+    "bp_high": "blood pressure high",
+    "bp_low": "blood pressure low",
+    "resting_hr_elevated": "resting HR up",
+    "hrv_low": "HRV low",
+    "deep_sleep_very_low": "deep sleep very low",
+    "deep_sleep_low": "deep sleep low",
+    "rem_low": "REM low",
+    "sleep_short": "short sleep",
+    "bp_elevated": "blood pressure elevated",
+    "steps_low": "few steps",
+    "hard_training": "hard training",
+}
+
+
+def build_summary(kind: str, m: Metrics, flags: list[str]) -> str:
+    """Return a few lines that fit on a lock screen: key numbers, then what to check."""
+    numbers: list[str] = []
+    if kind == KIND_DAY:
+        if m.steps is not None:
+            numbers.append(f"{_num(m.steps)} steps")
+        if m.exercise_today_min is not None:
+            numbers.append(f"{_num(m.exercise_today_min)} min exercise")
+    elif m.sleep_min is not None:
+        total = round(m.sleep_min)
+        numbers.append(f"Sleep {total // 60} h {total % 60:02d}")
+    if m.resting_hr is not None:
+        numbers.append(f"RHR {_num(m.resting_hr)}")
+    if m.hrv is not None:
+        numbers.append(f"HRV {_num(m.hrv)}")
+    if m.systolic is not None and m.diastolic is not None:
+        numbers.append(f"BP {_num(m.systolic)}/{_num(m.diastolic)}")
+    if kind != KIND_DAY and m.weight_kg is not None:
+        numbers.append(f"{_num(m.weight_kg, 1)} kg")
+    # SHORT_FLAGS is in priority order, so the most serious come first.
+    checks = [text for flag, text in SHORT_FLAGS.items() if flag in flags][:3]
+    lines = [" · ".join(numbers) or "Your report is ready."]
+    lines.append("Check: " + ", ".join(checks) if checks else "Nothing flagged.")
+    return "\n".join(lines)
 
 
 def _sleep_lines(m: Metrics, b: Baselines, flags: list[str]) -> list[str]:
@@ -428,6 +525,7 @@ def build_assessment(
     if kind == KIND_DAY:
         lines += _activity_lines(metrics, baselines, flags)
         lines += _recovery_lines(metrics, baselines, flags)
+        lines += _pressure_lines(metrics, baselines, flags)
         # Only last night's length is shown as context, so only its flags count: the
         # hidden deep and REM lines must not trigger a "doctor" sentence about
         # values the report never shows.
@@ -442,6 +540,7 @@ def build_assessment(
     else:
         lines += _sleep_lines(metrics, baselines, flags)
         lines += _recovery_lines(metrics, baselines, flags)
+        lines += _pressure_lines(metrics, baselines, flags)
         lines += _body_lines(metrics, baselines, height_cm, days_tracked)
         lines += _training_lines(metrics, flags)
     lines.append(f"- Data history: {days_tracked} day(s) of tracking.")
@@ -450,6 +549,7 @@ def build_assessment(
         lines=tuple(lines),
         flags=tuple(flags),
         body_line=build_body_line(metrics, baselines, height_cm) if kind != KIND_DAY else "",
+        summary=build_summary(kind, metrics, flags),
     )
 
 
@@ -470,6 +570,13 @@ TIPS = {
     ),
     "hrv_low": "HRV is below your baseline: favour recovery over intensity.",
     "spo2_low": "Blood oxygen is below 95%: if it stays low, check in with a doctor.",
+    "bp_very_high": "Blood pressure is very high: follow the warning at the top.",
+    "bp_high": (
+        "Blood pressure is high: sit quietly for 5 minutes and measure again. If your home "
+        "average stays 135/85 or higher, see a doctor."
+    ),
+    "bp_elevated": "Blood pressure is a little raised: keep measuring and watch the average.",
+    "bp_low": "Blood pressure is low: if you feel dizzy or faint, speak to a doctor.",
     "hard_training": "Hard training may explain the recovery flags: take it easy today.",
     "steps_low": "Steps were low: a short walk this evening or tomorrow morning will help.",
     "big_activity_day": "Big activity day: prioritise rest and a good night's sleep.",
@@ -489,6 +596,8 @@ def build_plain_report(assessment: Assessment) -> str:
         text += "\n\nWhat to do:\n" + "\n".join(f"- {tip}" for tip in seen)
     if assessment.needs_doctor_note:
         text += "\n\nIf this persists, it is worth checking in with a doctor."
+    if assessment.urgent_note:
+        text = f"{assessment.urgent_note}\n\n{text}"
     return text + "\n\nThis is not medical advice."
 
 
@@ -521,12 +630,18 @@ def build_prompt(kind: str, assessment: Assessment, days_tracked: int) -> str:
         f"words: {structure}limited to training intensity, sleep habits, hydration "
         "and stress. No nutrition, supplement or medication advice. "
     )
-    if assessment.needs_doctor_note:
-        reason = (
-            "oxygen is below 95%"
-            if "spo2_low" in assessment.flags
-            else "two or more recovery values are flagged"
+    if any(line.startswith("- Blood pressure") for line in assessment.lines):
+        header += (
+            "Add one sentence on blood pressure using the label given, without "
+            "interpreting it further. "
         )
+    if assessment.needs_doctor_note:
+        if "spo2_low" in assessment.flags:
+            reason = "oxygen is below 95%"
+        elif {"bp_high", "bp_very_high"}.intersection(assessment.flags):
+            reason = "blood pressure is high"
+        else:
+            reason = "two or more recovery values are flagged"
         header += (
             f"Because {reason}, add one sentence that it is worth checking in "
             "with a doctor if it persists. "
@@ -534,8 +649,8 @@ def build_prompt(kind: str, assessment: Assessment, days_tracked: int) -> str:
     else:
         header += "Do not mention doctors. "
     header += (
-        "Never mention a measurement that is not listed in the assessment (for "
-        "example blood pressure). This is not medical advice."
+        "Never mention a measurement that is not listed in the assessment. This is "
+        "not medical advice."
     )
     body = "\n".join(assessment.lines)
     return (

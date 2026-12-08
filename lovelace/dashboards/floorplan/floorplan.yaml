@@ -207,6 +207,7 @@ cards:
               - sensor.gk_airfreshener_temperature
               - sensor.entry_human_sensor_temperature
               - sensor.average_house_temperature
+              - sensor.average_mdf_temperature
               - sensor.washroom_radar_temperature
               tap_action: false
               state_action:
@@ -224,6 +225,7 @@ cards:
               - sensor.gk_airfreshener_temperature
               - sensor.entry_human_sensor_temperature
               - sensor.average_house_temperature
+              - sensor.average_mdf_temperature
               - sensor.washroom_radar_temperature
               tap_action: false
               state_action:

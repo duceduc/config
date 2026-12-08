@@ -19,8 +19,10 @@ from .const import (
     CONF_DAY_ENABLED,
     CONF_DAY_TIME,
     CONF_HEIGHT,
+    CONF_NOTIFICATION_STYLE,
     CONF_NOTIFICATION_URL,
     CONF_NOTIFY_ACTION,
+    CONF_PAGE,
     CONF_SEND_NOTIFICATION,
     CONF_SENSORS,
     CONF_SLEEP_DELAY,
@@ -38,7 +40,11 @@ from .const import (
     DEFAULT_WEEKLY_DAY,
     DEFAULT_WEEKLY_TIME,
     DOMAIN,
+    NOTIFICATION_STYLES,
+    PAGE_ADMIN,
+    PAGE_CHOICES,
     SENSOR_KEYS,
+    STYLE_AUTO,
     WEEKDAYS,
 )
 from .manager import sensor_map_for_entry
@@ -76,10 +82,30 @@ _WEEKDAY = selector.SelectSelector(
 )
 
 
+_STYLE = selector.SelectSelector(
+    selector.SelectSelectorConfig(
+        options=list(NOTIFICATION_STYLES),
+        mode=selector.SelectSelectorMode.DROPDOWN,
+        translation_key="notification_style",
+    )
+)
+
+
+_PAGE = selector.SelectSelector(
+    selector.SelectSelectorConfig(
+        options=list(PAGE_CHOICES),
+        mode=selector.SelectSelectorMode.DROPDOWN,
+        translation_key="page",
+    )
+)
+
+
 def _valid_action(hass: HomeAssistant, action: str) -> bool:
-    """Return True when ``action`` looks like 'domain.service' and exists."""
-    if "." not in action:
+    """Return True for an existing notify action or notify entity."""
+    if "." not in action or action == "notify.send_message":
         return False
+    if action.startswith("notify.") and hass.states.get(action) is not None:
+        return True
     domain, service = action.split(".", 1)
     return hass.services.has_service(domain, service)
 
@@ -238,6 +264,10 @@ class HealthCoachOptionsFlow(OptionsFlowWithReload):
                         CONF_NOTIFICATION_URL: user_input.get(CONF_NOTIFICATION_URL, ""),
                         CONF_HEIGHT: user_input[CONF_HEIGHT],
                         CONF_SEND_NOTIFICATION: user_input[CONF_SEND_NOTIFICATION],
+                        CONF_PAGE: user_input.get(CONF_PAGE, PAGE_ADMIN),
+                        CONF_NOTIFICATION_STYLE: user_input.get(
+                            CONF_NOTIFICATION_STYLE, STYLE_AUTO
+                        ),
                     }
                 )
         schema = vol.Schema(
@@ -250,6 +280,11 @@ class HealthCoachOptionsFlow(OptionsFlowWithReload):
                 vol.Optional(
                     CONF_NOTIFY_ACTION, description=_suggested(cur.get(CONF_NOTIFY_ACTION))
                 ): _TEXT,
+                vol.Required(CONF_PAGE, default=cur.get(CONF_PAGE, PAGE_ADMIN)): _PAGE,
+                vol.Required(
+                    CONF_NOTIFICATION_STYLE,
+                    default=cur.get(CONF_NOTIFICATION_STYLE, STYLE_AUTO),
+                ): _STYLE,
                 vol.Optional(
                     CONF_NOTIFICATION_URL, description=_suggested(cur.get(CONF_NOTIFICATION_URL))
                 ): _TEXT,

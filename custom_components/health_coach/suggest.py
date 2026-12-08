@@ -15,6 +15,7 @@ from .const import (
     CONF_ACTIVE_ENERGY,
     CONF_BODY_FAT,
     CONF_DEEP,
+    CONF_DIASTOLIC,
     CONF_DISTANCE,
     CONF_EXERCISE,
     CONF_FLIGHTS,
@@ -25,6 +26,7 @@ from .const import (
     CONF_SLEEP,
     CONF_SPO2,
     CONF_STEPS,
+    CONF_SYSTOLIC,
     CONF_WEIGHT,
 )
 
@@ -43,6 +45,8 @@ PATTERNS: dict[str, tuple[str, ...]] = {
     CONF_STEPS: (r"health_steps$", r"daily_steps$", r"_steps$"),
     CONF_DISTANCE: (r"walking_running_distance$", r"daily_distance$", r"_distance$"),
     CONF_FLIGHTS: (r"flights_climbed$", r"daily_floors$", r"_floors$"),
+    CONF_SYSTOLIC: (r"blood_pressure_systolic$", r"systolic_blood_pressure$"),
+    CONF_DIASTOLIC: (r"blood_pressure_diastolic$", r"diastolic_blood_pressure$"),
     CONF_ACTIVE_ENERGY: (r"active_calories_burned$", r"active_calories$", r"active_energy$"),
 }
 

@@ -36,6 +36,7 @@ from .attributes import normalize_source_attributes
 from .compat import schema_lib
 from .const import (
     CONF_CALCULATE_TO_NOW_UNDEF,
+    CONF_DEFAULT_ENTITY_ID,
     CONF_DURATION,
     CONF_END,
     CONF_HISTORY_QUERY_TIMEOUT,
@@ -75,6 +76,7 @@ ERR_TOO_MANY_PERIOD_OPTIONS = "too_many_period_options"
 DEFAULT_SCAN_INTERVAL_SELECTOR = {"seconds": 20}
 SECTIONS = {
     "advanced": (
+        CONF_DEFAULT_ENTITY_ID,
         CONF_DURATION,
         CONF_START,
         CONF_END,
@@ -112,11 +114,26 @@ SOURCE_DOMAINS = [
 ]
 
 
+def _validate_default_entity_id(user_input: dict[str, Any]) -> None:
+    """Validate the optional initial sensor address independently of identity."""
+    if default_entity_id := user_input.get(CONF_DEFAULT_ENTITY_ID):
+        try:
+            user_input[CONF_DEFAULT_ENTITY_ID] = cv.entity_domain(SENSOR_DOMAIN)(
+                default_entity_id
+            )
+        except schema_lib.Invalid as err:
+            error = "invalid_default_entity_id"
+            raise SchemaFlowError(error) from err
+    else:
+        user_input.pop(CONF_DEFAULT_ENTITY_ID, None)
+
+
 def _validate_period(user_input: dict[str, Any]) -> dict[str, Any]:
     """Validate period fields."""
     if CONF_NAME in user_input and not user_input[CONF_NAME].strip():
         error = "invalid_name"
         raise SchemaFlowError(error)
+    _validate_default_entity_id(user_input)
     has_start = bool(user_input.get(CONF_START))
     has_end = bool(user_input.get(CONF_END))
     has_duration = user_input.get(CONF_DURATION) is not None
@@ -219,6 +236,8 @@ def _yaml_config_to_options(config: dict[str, Any]) -> dict[str, Any]:
 
     if unique_id := config.get(CONF_UNIQUE_ID):
         options[CONF_UNIQUE_ID] = unique_id
+    if default_entity_id := config.get(CONF_DEFAULT_ENTITY_ID):
+        options[CONF_DEFAULT_ENTITY_ID] = default_entity_id
 
     for key in (CONF_START, CONF_END):
         if value := _template_to_string(config.get(key)):
@@ -295,6 +314,7 @@ async def validate_options(
 
 ADVANCED_SCHEMA = schema_lib.Schema(
     {
+        schema_lib.Optional(CONF_DEFAULT_ENTITY_ID): selector.TextSelector(),
         schema_lib.Optional(CONF_DURATION): selector.DurationSelector(
             selector.DurationSelectorConfig(allow_negative=False)
         ),
