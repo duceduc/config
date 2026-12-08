@@ -41,6 +41,8 @@ wifi:
   ssid: !secret ssid
   password: !secret ssid_pwd
   power_save_mode: none
+  use_address: 192.168.1.122
+
 
 api:
   encryption:
