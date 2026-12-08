@@ -46,6 +46,14 @@ wifi:
   ssid: !secret ssid
   password: !secret ssid_pwd
 
+
+
+
+
+
+
+
+
 #captive_portal:
 
 api:
