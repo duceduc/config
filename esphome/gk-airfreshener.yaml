@@ -30,6 +30,7 @@ wifi:
   password: !secret ssid_pwd
   output_power: 8.5dB
 
+
 i2c: # for aht10
   sda: GPIO5
   scl: GPIO6
