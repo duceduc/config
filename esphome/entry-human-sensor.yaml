@@ -45,9 +45,7 @@ logger:
 wifi:
   ssid: !secret ssid
   password: !secret ssid_pwd
-
-
-
+#  use_address: 192.168.1.253
 
 
 
