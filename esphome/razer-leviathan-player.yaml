@@ -6,14 +6,14 @@ substitutions:
 packages:
   stats: !include components/stats.yaml
 
-#<<: !include .base.yaml  # .204
+<<: !include .base.yaml
 
 # the ip was .202. now dns02 is using. Need to have below for awhile.
-wifi:
-  ssid: !secret ssid
-  min_auth_mode: WPA2
-  password: !secret ssid_pwd
-  fast_connect : true
+#wifi:
+#  ssid: !secret ssid
+#  min_auth_mode: WPA2
+#  password: !secret ssid_pwd
+
   #use_address: 192.168.1.204
 #  manual_ip:
 #    static_ip: 192.168.1.204
