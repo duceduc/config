@@ -30,8 +30,7 @@ wifi:
   ssid: !secret ssid 
   min_auth_mode: WPA2
   password: !secret ssid_pwd
-#  fast_connect : true
-#  use_address: 192.168.1.89
+  use_address: 192.168.1.89
 
 
 
