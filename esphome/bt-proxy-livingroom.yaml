@@ -2,7 +2,7 @@
 substitutions:
   name: bt-proxy-livingroom
 
-<<: !include .base.yaml #.221
+<<: !include .base.yaml
 <<: !include .base.sensors.yaml
 
 packages:
