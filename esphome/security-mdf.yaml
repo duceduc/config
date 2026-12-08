@@ -11,7 +11,7 @@ wifi:
   ssid: !secret ssid 
   min_auth_mode: WPA2
   password: !secret ssid_pwd
-  use_address: 192.168.1.249
+#  use_address: 192.168.1.249
 
 
 psram:  #neccessary after ESPHome update 2025_11_0
