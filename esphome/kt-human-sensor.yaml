@@ -11,7 +11,12 @@ packages:
 <<: !include .base.yaml
 
 
-
+wifi:
+  ssid: !secret ssid # .73 static
+  min_auth_mode: WPA2
+  password: !secret ssid_pwd
+#  fast_connect : true
+  use_address: 192.168.1.73
 
 
 
