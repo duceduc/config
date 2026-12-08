@@ -50,7 +50,6 @@ wifi:
 
 
 
-
 api:
   encryption:
     key: !secret esphome_apikey
