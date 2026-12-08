@@ -39,7 +39,7 @@ logger:
 wifi:
   ssid: !secret ssid
   password: !secret ssid_pwd
-  use_address: 192.168.1.83
+  use_address: 192.168.1.203
 #  manual_ip:
 #    static_ip: 192.168.1.83
 #    subnet: 255.255.255.0
