@@ -5,6 +5,16 @@ substitutions:
 <<: !include .base.yaml
 <<: !include .base.sensors.yaml
 
+
+
+wifi:
+  ssid: !secret ssid
+  min_auth_mode: WPA2
+  password: !secret ssid_pwd
+  power_save_mode : none # Needs this to fix constant disconnect from API ??
+
+
+
 packages:
   esphome.bluetooth-proxy: github://esphome/bluetooth-proxies/esp32-generic/esp32-generic.yaml@main
 
