@@ -21,7 +21,9 @@ def select_image_url(images: list[dict]) -> str:
     image_url = None
     max_area = 0
 
-    for image in images:
+    # Spotify sends `images: null` for some items, such as playlists
+    # without a cover
+    for image in images or []:
 
         width = image.get("width")
         height = image.get("height")
@@ -38,6 +40,28 @@ def select_image_url(images: list[dict]) -> str:
             max_area = area
 
     return image_url
+
+
+def playlist_entry_item(entry: dict) -> dict | None:
+    """Returns the track or episode of a playlist entry.
+
+    Spotify's February 2026 update renamed the entry's `track` field to
+    `item` for Development Mode apps; older client ids still get
+    `track`. Returns None when the entry has neither (an unavailable or
+    removed item comes back as null).
+
+    Args:
+        - entry(dict): an entry of a playlist's items
+
+    Returns:
+        - dict | None: the track or episode object of the entry
+    """
+    item = entry.get("item")
+
+    if item is None:
+        item = entry.get("track")
+
+    return item
 
 
 def url_to_uri(url: str) -> str:
