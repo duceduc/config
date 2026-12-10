@@ -70,7 +70,6 @@ sensor:
           send_every: 15
           send_first_at: 1
 
-
   - platform: dht
     model: AM2302
     update_interval: 15s
