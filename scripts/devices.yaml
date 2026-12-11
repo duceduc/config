@@ -144,6 +144,7 @@
 #        data:
 #          mac: "9C:6B:00:59:D2:6D"
 
+
   desktop_wol_off:
     alias: "Desktop WOL Off"
     sequence:

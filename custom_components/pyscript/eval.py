@@ -36,7 +36,7 @@ type SymTable = dict[str, Any]
 _LOGGER = logging.getLogger(LOGGER_PATH + ".eval")
 
 #
-# Built-ins to exclude to improve security or avoid i/o
+# Built-ins that pyscript code can't use, most because they would block the event loop
 #
 BUILTIN_EXCLUDE = {
     "breakpoint",
@@ -2687,6 +2687,11 @@ class AstEval:
                 return
         if cls_name == "Name":
             names.add(arg.id)
+            return
+        if cls_name == "Call" and isinstance(arg.func, ast.Attribute):
+            # a method call reads the object it's called on, not a variable named after the method
+            for child in [arg.func.value, *arg.args, *arg.keywords]:
+                await self.get_names_set(child, names, nonlocal_names, global_names, local_names, inner_free)
             return
         if cls_name == "Nonlocal" and nonlocal_names is not None:
             for var_name in arg.names:

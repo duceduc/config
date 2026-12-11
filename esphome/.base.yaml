@@ -3,7 +3,7 @@ wifi:
   ssid: !secret ssid
   min_auth_mode: WPA2
   password: !secret ssid_pwd
-
+#  power_save_mode : none #keep this on for some devices disconnects. (bt proxy kitchen, bt proxy shion)
 
 logger:
 #  level: WARN
