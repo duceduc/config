@@ -283,7 +283,7 @@ automation:
         to: 'fill'
       - trigger: state # dryer
         entity_id: sensor.gosund_washer_state
-        from:
+        from: 'run'
         to: 'pulse'
 
     conditions:

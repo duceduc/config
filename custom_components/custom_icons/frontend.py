@@ -15,10 +15,10 @@ from .iconset_base import IconSetCollection
 LOGGER = logging.getLogger(__name__)
 
 LOADER_URL = f"/{DOMAIN}/main.js"
-LOADER_JS = f"custom_components/{DOMAIN}/loader.js"
+LOADER_JS = f"custom_components/{DOMAIN}/loader.js?1.1.0"
 
 PANEL_URL = f"/{DOMAIN}/panel.js"
-PANEL_JS = f"custom_components/{DOMAIN}/panel.js"
+PANEL_JS = f"custom_components/{DOMAIN}/panel.js?1.1.0"
 
 
 collections: list[IconSetCollection] = [
@@ -141,8 +141,9 @@ async def ws_get_icon(
         for collection in collections:
             if prefix in await collection.prefixes(hass):
                 icn = await collection.icon(hass, prefix, icon)
-                icn.update({"prefix": prefix, "icon": icon})
-                icon_cache[prefix][icon] = icn
+                if icn is not None:
+                    icn.update({"prefix": prefix, "icon": icon})
+                    icon_cache[prefix][icon] = icn
 
     connection.send_result(msg["id"], icn)
 

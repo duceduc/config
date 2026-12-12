@@ -2,9 +2,9 @@
 #   @author         :   Duc Su
 #   @date           :   03/20/2022
 #   @package        :   Sysmon
-#   @description    :   A collection of Home Assistant and Pi Sensors. Using ser server to perform test every 30mins.
+#   @description    :   A collection of Home Assistant and Pi Sensors. Using nginx server to perform test every 30mins.
 ###############################################################################
-# Run by ser server
+# Run by nginx server
 mqtt:
   sensor:
     - name: "Speedtest Result"
