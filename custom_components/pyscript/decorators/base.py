@@ -61,6 +61,7 @@ class ExpressionDecorator(Decorator, ABC):
         self._ast_expression = AstEval(
             self.dm.name + " " + dec_name, self.dm.ast_ctx.global_ctx, self.dm.name
         )
+        self._ast_expression.owner_global_ctx = self.dm.ast_ctx.owner_global_ctx
         Function.install_ast_funcs(self._ast_expression)
         self._ast_expression.parse(strip_trigger_expr(expression), mode="eval")
 
@@ -73,7 +74,8 @@ class ExpressionDecorator(Decorator, ABC):
         if not self.has_expression():
             raise AttributeError(f"{self} has no expression defined")
         try:
-            return await self._ast_expression.eval(state_vars)
+            # an error points at the decorator in the script, then at the expression
+            return bool(await self.dm.await_at(self, self._ast_expression.eval(state_vars)))
         except Exception as exc:
             await self.dm.handle_exception(exc)
             return False

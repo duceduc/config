@@ -15,7 +15,7 @@ import sys
 import time
 import traceback
 from types import CellType, CodeType, FunctionType, MethodType, TracebackType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 import weakref
 
 from .const import (
@@ -26,7 +26,7 @@ from .const import (
     LOGGER_PATH,
 )
 from .function import Function
-from .state import State
+from .state import STATE_VIRTUAL_ATTRS, State, StateVal, state_val_attributes
 
 if TYPE_CHECKING:
     from .global_ctx import GlobalContext
@@ -50,23 +50,6 @@ BUILTIN_EXCLUDE = {
 COMP_DECORATORS = {
     "pyscript_compile",
     "pyscript_executor",
-}
-
-TRIGGER_KWARGS = {
-    "context",
-    "event_type",
-    "old_value",
-    "payload",
-    "payload_obj",
-    "qos",
-    "request",
-    "retain",
-    "topic",
-    "trigger_type",
-    "trigger_time",
-    "var_name",
-    "value",
-    "webhook_id",
 }
 
 #
@@ -98,6 +81,7 @@ def ast_eval_exec_factory(ast_ctx, mode):
 
     async def eval_func(arg_str, eval_globals=None, eval_locals=None):
         eval_ast = AstEval(ast_ctx.name, ast_ctx.global_ctx)
+        eval_ast.owner_global_ctx = ast_ctx.owner_global_ctx
         eval_ast.parse(arg_str, f"{mode}()", mode=mode)
         eval_ast.local_sym_table = ast_ctx.local_sym_table
         if eval_globals is not None:
@@ -484,6 +468,21 @@ AUGASSIGN_OPS = {
 }
 
 
+# the function for each comparison operator
+COMPARE_OPS = {
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.Is: operator.is_,
+    ast.IsNot: operator.is_not,
+    ast.In: lambda left, right: left in right,
+    ast.NotIn: lambda left, right: left not in right,  # codespell:ignore notin
+}
+
+
 # special methods that pyscript leaves as they are: it calls __init__ and __new__ itself, __del__
 # runs whenever the object is freed, Python calls __getattribute__, __setattr__ and __delattr__ for
 # every attribute access, which pyscript handles itself (eg, for @property), and the async ones
@@ -716,13 +715,12 @@ class EvalFunc:
         for val in self.func_def.args.kw_defaults:
             self.kw_defaults.append({"ok": bool(val), "val": None if not val else await ast_ctx.aeval(val)})
 
-    async def trigger_init(self, trig_ctx, func_name):
-        """Log and name calls after trig_ctx, eg: for a function returned by a decorator from another module."""
-        # legacy: what is left of the old trigger setup
-        trig_ctx_name = trig_ctx.get_name()
-        self.logger = logging.getLogger(LOGGER_PATH + "." + trig_ctx_name)
-        self.global_ctx.set_logger_name(trig_ctx_name)
-        self.global_ctx_name = trig_ctx_name
+    def set_global_ctx_name(self, global_ctx):
+        """Log and name calls after global_ctx, eg: for a function returned by a decorator from another module."""
+        name = global_ctx.get_name()
+        self.logger = logging.getLogger(LOGGER_PATH + "." + name)
+        self.global_ctx.set_logger_name(name)
+        self.global_ctx_name = name
 
     async def eval_decorators(self, ast_ctx):
         """Evaluate the function decorators arguments."""
@@ -860,23 +858,7 @@ class EvalFunc:
         if self.func_def.args.kwarg:
             sym_table[self.func_def.args.kwarg.arg] = kwargs
         elif kwargs:
-            if unexpected := [name for name in kwargs if name not in TRIGGER_KWARGS]:
-                raise TypeError(f"{self.name}() got an unexpected keyword argument '{unexpected[0]}'")
-            # Unexpected keyword arguments named in TRIGGER_KWARGS are still ignored in any call;
-            # decorator wrappers rely on it to pass trigger kwargs on via **kwargs.
-            # Deprecated: this will become a TypeError, as in Python. See
-            # https://github.com/custom-components/pyscript/issues/905
-            # The flag is kept on the AST node, so a function redefined on every call of its
-            # enclosing function warns once per source definition, not once per call.
-            if not getattr(self.func_def, "pyscript_ignored_kwargs_warned", False):
-                self.func_def.pyscript_ignored_kwargs_warned = True
-                self.logger.warning(
-                    "%s() was called with keyword arguments it doesn't declare: %s; they are ignored "
-                    "for now, but this will raise TypeError in a future release; declare them or add **kwargs "
-                    "(see https://github.com/custom-components/pyscript/issues/905)",
-                    self.name,
-                    ", ".join(sorted(kwargs)),
-                )
+            raise TypeError(f"{self.name}() got an unexpected keyword argument '{next(iter(kwargs))}'")
         num_posn = self.num_posonly_arg + len(self.func_def.args.args)
         if self.func_def.args.vararg:
             if len(args) > num_posn:
@@ -1056,6 +1038,9 @@ class AstEval:
         self.str = None
         self.ast = None
         self.global_ctx = global_ctx
+        # global_ctx switches while a call runs a function from another file; owner_global_ctx
+        # doesn't, so triggers created by that call are stopped when this context is reloaded
+        self.owner_global_ctx = global_ctx
         self.global_sym_table: SymTable = global_ctx.get_global_sym_table() if global_ctx else {}
         self.sym_table_stack: list[SymTable] = []
         self.sym_table = self.global_sym_table
@@ -1394,13 +1379,9 @@ class AstEval:
             func = func_var.get_func()
             func.dm_decorators = dec_dm
             if self.dec_eval_depth == 0:
-                try:
-                    await func.trigger_init(self.global_ctx, name)
-                except Exception as e:
-                    self.log_exception(e)
-
+                func.set_global_ctx_name(self.global_ctx)
                 if len(dec_dm) > 0:
-                    await self.get_global_ctx().create_decorator_manager(dec_dm, self, func_var)
+                    await self.owner_global_ctx.create_decorator_manager(dec_dm, self, func_var)
         else:
             func_var = func
 
@@ -2000,6 +1981,10 @@ class AstEval:
         """Evaluate binary operator: *."""
         return (await self.aeval(arg0)) * (await self.aeval(arg1))
 
+    async def ast_binop_matmult(self, arg0, arg1):
+        """Evaluate binary operator: @."""
+        return (await self.aeval(arg0)) @ (await self.aeval(arg1))
+
     async def ast_binop_div(self, arg0, arg1):
         """Evaluate binary operator: /."""
         return (await self.aeval(arg0)) / (await self.aeval(arg1))
@@ -2051,62 +2036,21 @@ class AstEval:
 
     async def ast_unaryop_uadd(self, arg0):
         """Evaluate unary operator: +."""
-        return await self.aeval(arg0)
+        return +(await self.aeval(arg0))
 
     async def ast_unaryop_usub(self, arg0):
         """Evaluate unary operator: -."""
         return -(await self.aeval(arg0))
 
     async def ast_compare(self, arg):
-        """Evaluate comparison operators by calling function based on class."""
-        left = arg.left
-        for cmp_op, right in zip(arg.ops, arg.comparators):
-            name = "ast_cmpop_" + cmp_op.__class__.__name__.lower()
-            val = await getattr(self, name, self.ast_not_implemented)(left, right)
-            if not val:
+        """Evaluate a comparison, each operand once as in Python; the result is True or False."""
+        left = await self.aeval(arg.left)
+        for cmp_op, comparator in zip(arg.ops, arg.comparators):
+            right = await self.aeval(comparator)
+            if not COMPARE_OPS[type(cmp_op)](left, right):
                 return False
             left = right
         return True
-
-    async def ast_cmpop_eq(self, arg0, arg1):
-        """Evaluate comparison operator: ==."""
-        return (await self.aeval(arg0)) == (await self.aeval(arg1))
-
-    async def ast_cmpop_noteq(self, arg0, arg1):
-        """Evaluate comparison operator: !=."""
-        return (await self.aeval(arg0)) != (await self.aeval(arg1))
-
-    async def ast_cmpop_lt(self, arg0, arg1):
-        """Evaluate comparison operator: <."""
-        return (await self.aeval(arg0)) < (await self.aeval(arg1))
-
-    async def ast_cmpop_lte(self, arg0, arg1):
-        """Evaluate comparison operator: <=."""
-        return (await self.aeval(arg0)) <= (await self.aeval(arg1))
-
-    async def ast_cmpop_gt(self, arg0, arg1):
-        """Evaluate comparison operator: >."""
-        return (await self.aeval(arg0)) > (await self.aeval(arg1))
-
-    async def ast_cmpop_gte(self, arg0, arg1):
-        """Evaluate comparison operator: >=."""
-        return (await self.aeval(arg0)) >= (await self.aeval(arg1))
-
-    async def ast_cmpop_is(self, arg0, arg1):
-        """Evaluate comparison operator: is."""
-        return (await self.aeval(arg0)) is (await self.aeval(arg1))
-
-    async def ast_cmpop_isnot(self, arg0, arg1):
-        """Evaluate comparison operator: is not."""
-        return (await self.aeval(arg0)) is not (await self.aeval(arg1))
-
-    async def ast_cmpop_in(self, arg0, arg1):
-        """Evaluate comparison operator: in."""
-        return (await self.aeval(arg0)) in (await self.aeval(arg1))
-
-    async def ast_cmpop_notin(self, arg0, arg1):
-        """Evaluate comparison operator: not in."""
-        return (await self.aeval(arg0)) not in (await self.aeval(arg1))
 
     async def ast_boolop(self, arg):
         """Evaluate boolean operators and and or."""
@@ -2847,6 +2791,16 @@ class AstEval:
             self.code_list = []
         self.ast = ast.parse(self.code_str, filename=self.filename, mode=mode)
 
+    def raise_at(
+        self, node: ast.AST | None, exc: BaseException, global_ctx: GlobalContext | None = None
+    ) -> NoReturn:
+        """
+        Raise exc so that the logged traceback points at node in the script source (None: where it runs).
+
+        global_ctx has the source of node, when it isn't the one this context runs now, eg: a module's.
+        """
+        raise exc
+
     def log_exception(self, exc: Exception) -> None:
         """Log eval exception."""
         try:
@@ -2867,6 +2821,7 @@ class AstEval:
     def set_global_ctx(self, global_ctx):
         """Set the global context."""
         self.global_ctx = global_ctx
+        self.owner_global_ctx = global_ctx
         if self.sym_table is self.global_sym_table:
             self.global_sym_table = global_ctx.get_global_sym_table()
             self.sym_table = self.global_sym_table
@@ -2922,7 +2877,12 @@ class AstEval:
             if name in self.global_sym_table:
                 var = self.global_sym_table[name]
                 try:
-                    for attr in var.__dict__:
+                    if isinstance(var, StateVal):
+                        # the entity's attributes and the virtual ones, not StateVal's internal key
+                        attrs = state_val_attributes(var).keys() | STATE_VIRTUAL_ATTRS
+                    else:
+                        attrs = var.__dict__
+                    for attr in attrs:
                         if attr.lower().startswith(attr_root) and (attr_root != "" or attr[0:1] != "_"):
                             words.add(f"{name}.{attr}")
                 except Exception:  # noqa: S110
@@ -2969,7 +2929,8 @@ class EvalExceptionFormatter:
         self.current_func: str | None = None
         self.current_code_list: list[str] | None = None
         self.current_filename: str | None = None
-        self.last_eval_frame: traceback.FrameSummary | None = None
+        # the frames of the stack up to the last script frame
+        self.script_frames = 0
         self.lineno: int = 1
         self.col_offset: int = 0
         self.end_col_offset: int = 0
@@ -3003,7 +2964,7 @@ class EvalExceptionFormatter:
         """Return formatted traceback lines for this exception."""
         result = []
 
-        if self.chained_msg and self.chained_exc:
+        if self.chained_exc:
             result.extend(self.chained_exc.format())
             result.append(self.chained_msg)
 
@@ -3041,27 +3002,57 @@ class EvalExceptionFormatter:
                     self.ast_frame(ctx)
                     # cancel frames from ast.py
                     return
-                elif code.co_qualname in [AstEval.aeval.__qualname__, AstEval.recurse_assign.__qualname__]:
+                elif code.co_qualname in [
+                    AstEval.aeval.__qualname__,
+                    AstEval.recurse_assign.__qualname__,
+                    AstEval.raise_at.__qualname__,
+                ]:
+                    raise_at = code.co_qualname == AstEval.raise_at.__qualname__
+                    if raise_at:
+                        # the error belongs to the script source; drop the internal frames that raised it
+                        del self.stack[self.script_frames :]
                     ctx = frame.f_locals.get("self")
+                    if raise_at and (node_ctx := frame.f_locals.get("global_ctx")):
+                        self.current_filename = node_ctx.get_file_path() or ctx.filename
+                        self.current_code_list = node_ctx.source.splitlines() if node_ctx.source else None
+                        self.current_func = self.current_func or node_ctx.get_name()
                     if not self.current_filename:
                         self.current_filename = ctx.global_ctx.get_file_path() or ctx.filename
                     if not self.current_code_list:
                         self.current_code_list = ctx.code_list
 
                     for val in frame.f_locals.values():
-                        if isinstance(val, (ast.expr, ast.stmt)) and hasattr(val, "lineno"):
-                            self.lineno = getattr(val, "lineno", self.lineno)
-                            self.col_offset = getattr(val, "col_offset", self.col_offset)
-                            self.end_col_offset = getattr(val, "end_col_offset", self.col_offset)
+                        if isinstance(val, (ast.expr, ast.stmt, ast.keyword)) and hasattr(val, "lineno"):
+                            self.lineno = val.lineno
+                            self.col_offset = val.col_offset
+                            self.end_col_offset = val.end_col_offset
+                            if (
+                                raise_at
+                                and val.end_lineno != val.lineno
+                                and val.lineno <= len(self.current_code_list or [])
+                            ):
+                                # only its first line is shown: underline to the end of it
+                                self.end_col_offset = len(self.current_code_list[self.lineno - 1].rstrip())
                             self.ast_frame(ctx)
                             break
+                    if raise_at:
+                        # an expression of that place may follow, with its own code
+                        self.current_filename = self.current_code_list = self.current_func = None
+                        # skip the internals that raised it, up to the script code that runs there
+                        while (
+                            current_tb.tb_next and current_tb.tb_next.tb_frame.f_code.co_filename != __file__
+                        ):
+                            current_tb = current_tb.tb_next
             else:
-                self.real_frame(current_tb)
+                self.stack.extend(traceback.extract_tb(current_tb, limit=1))
 
             current_tb = current_tb.tb_next
 
     def ast_frame(self, ctx: AstEval) -> None:
         """Add or replace a frame that points to AST source."""
+        if not self.script_frames:
+            # the frames before the first script frame are pyscript's own, which caught the exception
+            del self.stack[:]
         source = ctx.get_global_ctx().source or ""
         code_list = self.current_code_list or source.splitlines()
         if code_list and self.lineno <= len(code_list):
@@ -3091,30 +3082,4 @@ class EvalExceptionFormatter:
             self.stack[-1] = new_frame
         else:
             self.stack.append(new_frame)
-        self.last_eval_frame = new_frame
-
-    def real_frame(self, tb: TracebackType) -> None:
-        """Add a regular Python traceback frame."""
-        lineno = tb.tb_lineno
-        end_lineno = colno = end_colno = None
-        frame = tb.tb_frame
-        code = frame.f_code
-
-        if tb.tb_lasti >= 0:
-            target = tb.tb_lasti // 2
-            for idx, pos in enumerate(code.co_positions()):
-                if idx == target:
-                    if pos[0] is not None:
-                        lineno = pos[0]
-                    end_lineno, colno, end_colno = pos[1:]
-                    break
-        self.stack.append(
-            traceback.FrameSummary(
-                filename=code.co_filename,
-                lineno=lineno,
-                name=code.co_name,
-                end_lineno=end_lineno,
-                colno=colno,
-                end_colno=end_colno,
-            )
-        )
+        self.script_frames = len(self.stack)

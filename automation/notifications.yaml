@@ -10,7 +10,8 @@
       entity_id:
         - sensor.az_switchbot_sensor
         - sensor.az_withings_beamo
-        - sensor.az_eufy_s3  
+        - sensor.az_eufy_s3
+        - sensor.az_glinet_mt6000
       not_to:
         - unknown
         - unavailable
@@ -183,8 +184,8 @@
 #    - "{{ trigger.calendar_event.summary == 'Units Arriving' }}"
   actions:
     - variables:
-        date: "{{ as_timestamp(now() + timedelta(days = 12))|timestamp_custom('%-m/%d/%Y', true ) }}"    
-  
+        date: "{{ as_timestamp(now() + timedelta(days = 12))|timestamp_custom('%-m/%d/%Y', true ) }}"
+
     - action: script.text_notify
       data:
         who: discord_eta

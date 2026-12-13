@@ -17,8 +17,8 @@ from .decorator_abc import (
     DecoratorManager,
     DecoratorManagerStatus,
     DispatchData,
-    TriggerDecorator,
     TriggerHandlerDecorator,
+    WaitUntilDecorator,
 )
 from .eval import AstEval, EvalFunc, EvalFuncVar
 from .function import Function
@@ -100,6 +100,8 @@ class DecoratorRegistry:
                 kwargs = {}
 
             decorator = know_decorator(args, kwargs)
+            decorator.ast_node = dec_expr
+            decorator.ast_global_ctx = ast_ctx.global_ctx
             return decorator
 
         return None
@@ -132,10 +134,10 @@ class DecoratorRegistry:
         found_args.add("__test_handshake__")
 
         for dec_name, dec_class in cls._decorators.items():
-            if not issubclass(dec_class, TriggerDecorator):
-                continue
             if dec_name not in func_args:
                 continue
+            if not issubclass(dec_class, WaitUntilDecorator):
+                raise TypeError(f"task.wait_until() doesn't support {dec_name}")
 
             dec_args = kwargs[dec_name]
             if not isinstance(dec_args, list):
@@ -144,8 +146,8 @@ class DecoratorRegistry:
 
             dec_kwargs = {}
             func_args.remove(dec_name)
-            kwargs_schema_keys = dec_class.kwargs_schema.schema.keys()
-            for key in kwargs_schema_keys:
+            # by name, not by the schema markers, so an error names the argument plainly
+            for key in map(str, dec_class.kwargs_schema.schema.keys()):
                 if key in kwargs:
                     dec_kwargs[key] = kwargs[key]
                     found_args.add(key)
@@ -240,6 +242,9 @@ class FunctionDecoratorManager(DecoratorManager):
         """Initialize the function decorator manager."""
         super().__init__(ast_ctx, f"{ast_ctx.get_global_ctx_name()}.{eval_func_var.get_name()}")
         self.eval_func: EvalFunc = eval_func_var.func
+        # the script (or app or Jupyter session) the trigger belongs to, which can differ from the
+        # file that defines the function, eg, when a module's function creates it for a script
+        self.owner_global_ctx = ast_ctx.owner_global_ctx
 
         self.logger = self.eval_func.logger
 
@@ -326,6 +331,7 @@ class FunctionDecoratorManager(DecoratorManager):
         action_ast_ctx = AstEval(
             f"{self.eval_func.global_ctx_name}.{self.eval_func.name}", self.eval_func.global_ctx
         )
+        action_ast_ctx.owner_global_ctx = self.owner_global_ctx
         Function.install_ast_funcs(action_ast_ctx)
         data.call_ast_ctx = action_ast_ctx
 

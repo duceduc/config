@@ -10,8 +10,8 @@ import voluptuous as vol
 from homeassistant.helpers import config_validation as cv
 
 from ..decorator import WaitUntilDecoratorManager
-from ..decorator_abc import DecoratorManagerStatus, DispatchData, TriggerDecorator, TriggerHandlerDecorator
-from ..state import STATE_VIRTUAL_ATTRS, State
+from ..decorator_abc import DecoratorManagerStatus, DispatchData, TriggerHandlerDecorator, WaitUntilDecorator
+from ..state import State, state_val_attributes
 from .base import AutoKwargsDecorator, ExpressionDecorator, strip_trigger_expr
 
 STATE_RE = re.compile(r"\w+\.\w+(\.((\w+)|\*))?$")
@@ -47,13 +47,10 @@ def ident_any_values_changed(func_args, ident):
             if len(var_pieces) == 3 and f"{var_pieces[0]}.{var_pieces[1]}" == var_name:
                 if var_pieces[2] == "*":
                     # catch all has been requested, check all attributes for change
-                    all_attrs = set()
-                    if value is not None:
-                        all_attrs |= set(value.__dict__.keys())
-                    if old_value is not None:
-                        all_attrs |= set(old_value.__dict__.keys())
-                    for attr in all_attrs - STATE_VIRTUAL_ATTRS:
-                        if getattr(value, attr, None) != getattr(old_value, attr, None):
+                    attrs = state_val_attributes(value) if value is not None else {}
+                    old_attrs = state_val_attributes(old_value) if old_value is not None else {}
+                    for attr in attrs.keys() | old_attrs.keys():
+                        if attrs.get(attr) != old_attrs.get(attr):
                             return True
                 elif getattr(value, var_pieces[2], None) != getattr(old_value, var_pieces[2], None):
                     return True
@@ -89,14 +86,7 @@ class StateActiveDecorator(TriggerHandlerDecorator, ExpressionDecorator):
     """Implementation for @state_active."""
 
     name = "state_active"
-    args_schema = vol.Schema(
-        vol.All(
-            vol.Length(
-                min=1, max=1, msg="got 2 arguments, expected 1"
-            ),  # Keep this wording for transition compatibility.
-            vol.All([str]),
-        )
-    )
+    args_schema = vol.Schema(vol.All(vol.Length(min=1, max=1, msg="expected 1 argument"), [str]))
 
     var_names: set[str]
 
@@ -113,32 +103,16 @@ class StateActiveDecorator(TriggerHandlerDecorator, ExpressionDecorator):
         return await self.check_expression_vars(active_vars)
 
 
-def _validate_state_trigger_args(args: list[Any]) -> list[str]:
-    """Validate and normalize @state_trigger positional arguments."""
-    if not isinstance(args, list):
-        raise vol.Invalid("arguments must be a list")
-    if len(args) == 0:
-        raise vol.Invalid("needs at least one argument")
-
-    normalized: list[str] = []
-    for idx, arg in enumerate(args, start=1):
-        if isinstance(arg, str):
-            normalized.append(arg)
-            continue
-        if isinstance(arg, (list, set)):
-            if not all(isinstance(expr, str) for expr in arg):
-                raise vol.Invalid(f"argument {idx} should be a string, or list, or set")
-            normalized.extend(list(arg))
-            continue
-        raise vol.Invalid(f"argument {idx} should be a string, or list, or set")
-    return normalized
-
-
-class StateTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDecorator):
+class StateTriggerDecorator(WaitUntilDecorator, ExpressionDecorator, AutoKwargsDecorator):
     """Implementation for @state_trigger."""
 
     name = "state_trigger"
-    args_schema = vol.Schema(vol.All(_validate_state_trigger_args))
+    args_schema = vol.Schema(
+        vol.All(
+            vol.Length(min=1, msg="needs at least one argument"),
+            [vol.Any(str, [str], {str}, msg="should be a string, or a list or set of strings")],
+        )
+    )
     kwargs_schema = vol.Schema(
         {
             vol.Optional("state_hold"): vol.Any(None, cv.positive_float),
@@ -181,6 +155,8 @@ class StateTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDec
             # check by default for task.wait_until
             self.state_check_now = True
 
+        # the expressions and entities, with the lists and sets of them unpacked
+        self.args = [trig for arg in self.args for trig in ([arg] if isinstance(arg, str) else arg)]
         state_trig = []
 
         for trig in self.args:
