@@ -315,7 +315,7 @@ automation:
       - trigger: numeric_state
         entity_id: sensor.gosund_washer_power
         below: 7
-        for: 32 # default 32
+        for: 34 # default 34
         id: 'done'
 
 # TESTING

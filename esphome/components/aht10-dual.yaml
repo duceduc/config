@@ -25,7 +25,6 @@ sensor:
             send_every: 15
             send_first_at: 1
 
-
   - platform: aht10
     variant: AHT20
     i2c_id: i2c_1
