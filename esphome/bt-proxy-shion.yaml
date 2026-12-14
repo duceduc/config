@@ -10,13 +10,12 @@ packages:
 
 <<: !include .base.yaml
 
-# ip address constantly falls off this device. using static ip address to try to fix it.
 wifi:
   ssid: !secret ssid
   min_auth_mode: WPA2
   password: !secret ssid_pwd
-  fast_connect: on # Needs this to fix constant disconnect from API ??
-  power_save_mode : none # Needs this to fix constant disconnect from API ??
+#  fast_connect: on # Needs this to fix constant disconnect from API ??
+#  power_save_mode : none # Needs this to fix constant disconnect from API ??
   manual_ip:
     static_ip: 192.168.1.88
     subnet: 255.255.255.0
@@ -35,9 +34,8 @@ esphome:
 esp32:
   board: wemos_d1_mini32
   framework:
-    type: esp-idf # arduino  esp-idf Will need to convert to esp-idf with firmware 2026. +
-## Below possibly not needed. Cause fail API    
-#    advanced:
+    type: esp-idf
+#    advanced: ## Below possibly not needed. Cause fail API for some device. 
 #      sram1_as_iram: true # reclaim space
 #      minimum_chip_revision: 3.1 # shrink firmware size
 
