@@ -13,6 +13,7 @@ esp32:
   framework:
     type: esp-idf
 
+
 wifi:
   ssid: !secret ssid # .118 dhcp
   min_auth_mode: WPA2
