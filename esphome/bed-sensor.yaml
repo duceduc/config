@@ -15,7 +15,7 @@ esp32:
 
 
 wifi:
-  ssid: !secret ssid # .118 dhcp
+  ssid: !secret ssid # .142 dhcp
   min_auth_mode: WPA2
 #  password: !secret ssid_pwd
 #  fast_connect : true # possibly need this to fix api disconnect
