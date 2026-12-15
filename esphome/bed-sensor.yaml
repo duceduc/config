@@ -47,7 +47,7 @@ binary_sensor:
   - platform: esp32_touch
     name: 'Top'
     pin: GPIO14
-    threshold: 25 #21
+    threshold: 18 #21
     id: top
     filters:
       - delayed_off: 1s
