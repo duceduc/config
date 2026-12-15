@@ -42,6 +42,7 @@ ota:
 esp32_touch:
   setup_mode: false
 
+
 binary_sensor:
   - platform: esp32_touch
     name: 'Top'
