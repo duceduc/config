@@ -12,9 +12,6 @@ esp32:
   board: nodemcu-32s
   framework:
     type: esp-idf
-    advanced: 
-      sram1_as_iram: false #set to false if firmware is < 2026.5. set to true to reclaim space.
-      minimum_chip_revision: 3.1 # shrink firmware size
 
 wifi:
   ssid: !secret ssid # .118 dhcp
