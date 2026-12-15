@@ -13,6 +13,7 @@ wifi:
 packages:
   esphome.bluetooth-proxy: github://esphome/bluetooth-proxies/esp32-generic/esp32-generic.yaml@main
 
+#API CRASHING. MAY NEED TO FLASH VIA USB TO UPDATE TO LATSET BOOTLOADER. 
 esp32:
   variant: esp32
   framework:
