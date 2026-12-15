@@ -1,6 +1,8 @@
 # This is a custom firmware for Human Presence Sensor 1U
 # https://screek.io/1u
 #  EC:64:C9:91:D6:64 (192.168.1.178)
+# aht10 sensor replaced on 12/15/2026
+# light sensor replaced on 11/10/2026
 substitutions:
   name: aio-human-sensor
   hlk0: Master
