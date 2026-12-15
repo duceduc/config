@@ -159,6 +159,84 @@ KEY_CARBS_TODAY: Final = "carbs_today"
 KEY_FAT_TODAY: Final = "fat_today"
 KEY_EXERCISE_YESTERDAY: Final = "exercise_yesterday"
 
+# Home Assistant's UnitOfMass.MICROGRAMS, with the Greek mu (U+03BC) rather than the micro
+# sign: the recorder converts a statistic between g, mg and this one only by that spelling.
+MICROGRAMS: Final = "μg"
+
+
+@dataclass(frozen=True)
+class Nutrient:
+    """One of the nutrients a meal can carry besides calories, protein, carbs and fat.
+
+    The meal's field ends in its unit (`_g`, `_mg`, `_mcg`), as the protocol has it. Its
+    sensor is `<name>_today` and its day sum in the ledger `nutrition_<name>`.
+    """
+
+    meal_field: str
+    unit: str
+    precision: int
+    #: What the statistic is called after the phone's name.
+    statistic_name: str
+    #: Off for the vitamins and minerals beyond a food label's, so a food app that writes
+    #: all of them doesn't fill the device page; the user turns on the ones they follow.
+    enabled: bool = True
+
+    @property
+    def name(self) -> str:
+        return self.meal_field.rsplit("_", 1)[0]
+
+    @property
+    def key(self) -> str:
+        return f"{self.name}_today"
+
+    @property
+    def ledger_key(self) -> str:
+        return f"nutrition_{self.name}"
+
+
+# Every nutrient key of the protocol but energy_from_fat_kcal, which is a share of the
+# calories rather than something eaten. Decimals by size: a day's thiamin is about 1 mg, so
+# the small amounts keep one.
+NUTRIENTS: Final[tuple[Nutrient, ...]] = (
+    Nutrient("dietary_fibre_g", "g", 1, "fiber eaten"),
+    Nutrient("sugars_g", "g", 1, "sugars eaten"),
+    Nutrient("saturated_fat_g", "g", 1, "saturated fat eaten"),
+    Nutrient("monounsaturated_fat_g", "g", 1, "monounsaturated fat eaten"),
+    Nutrient("polyunsaturated_fat_g", "g", 1, "polyunsaturated fat eaten"),
+    Nutrient("unsaturated_fat_g", "g", 1, "unsaturated fat eaten", enabled=False),
+    Nutrient("trans_fat_g", "g", 1, "trans fat eaten"),
+    Nutrient("cholesterol_mg", "mg", 0, "cholesterol eaten"),
+    Nutrient("sodium_mg", "mg", 0, "sodium eaten"),
+    Nutrient("potassium_mg", "mg", 0, "potassium eaten"),
+    Nutrient("calcium_mg", "mg", 0, "calcium eaten", enabled=False),
+    Nutrient("chloride_mg", "mg", 0, "chloride eaten", enabled=False),
+    Nutrient("chromium_mcg", MICROGRAMS, 0, "chromium eaten", enabled=False),
+    Nutrient("copper_mg", "mg", 1, "copper eaten", enabled=False),
+    Nutrient("iodine_mcg", MICROGRAMS, 0, "iodine eaten", enabled=False),
+    Nutrient("iron_mg", "mg", 1, "iron eaten", enabled=False),
+    Nutrient("magnesium_mg", "mg", 0, "magnesium eaten", enabled=False),
+    Nutrient("manganese_mg", "mg", 1, "manganese eaten", enabled=False),
+    Nutrient("molybdenum_mcg", MICROGRAMS, 0, "molybdenum eaten", enabled=False),
+    Nutrient("phosphorus_mg", "mg", 0, "phosphorus eaten", enabled=False),
+    Nutrient("selenium_mcg", MICROGRAMS, 0, "selenium eaten", enabled=False),
+    Nutrient("zinc_mg", "mg", 1, "zinc eaten", enabled=False),
+    Nutrient("vitamin_a_mcg", MICROGRAMS, 0, "vitamin A eaten", enabled=False),
+    Nutrient("vitamin_b6_mg", "mg", 1, "vitamin B6 eaten", enabled=False),
+    Nutrient("vitamin_b12_mcg", MICROGRAMS, 1, "vitamin B12 eaten", enabled=False),
+    Nutrient("vitamin_c_mg", "mg", 0, "vitamin C eaten", enabled=False),
+    Nutrient("vitamin_d_mcg", MICROGRAMS, 1, "vitamin D eaten", enabled=False),
+    Nutrient("vitamin_e_mg", "mg", 1, "vitamin E eaten", enabled=False),
+    Nutrient("vitamin_k_mcg", MICROGRAMS, 0, "vitamin K eaten", enabled=False),
+    Nutrient("thiamin_mg", "mg", 1, "thiamin eaten", enabled=False),
+    Nutrient("riboflavin_mg", "mg", 1, "riboflavin eaten", enabled=False),
+    Nutrient("niacin_mg", "mg", 1, "niacin eaten", enabled=False),
+    Nutrient("pantothenic_acid_mg", "mg", 1, "pantothenic acid eaten", enabled=False),
+    Nutrient("biotin_mcg", MICROGRAMS, 0, "biotin eaten", enabled=False),
+    Nutrient("folate_mcg", MICROGRAMS, 0, "folate eaten", enabled=False),
+    Nutrient("folic_acid_mcg", MICROGRAMS, 0, "folic acid eaten", enabled=False),
+    Nutrient("caffeine_mg", "mg", 0, "caffeine taken in"),
+)
+
 # The newest main night, read from the nights the ledger keeps (sleep.py).
 KEY_LAST_SLEEP_ASLEEP: Final = "last_sleep_asleep"
 KEY_LAST_SLEEP_DEEP: Final = "last_sleep_deep"
@@ -679,6 +757,7 @@ SENSOR_SPECS: Final[dict[str, SensorSpec]] = {
         SensorSpec(KEY_PROTEIN_TODAY, "g", precision=0),
         SensorSpec(KEY_CARBS_TODAY, "g", precision=0),
         SensorSpec(KEY_FAT_TODAY, "g", precision=0),
+        *(SensorSpec(n.key, n.unit, precision=n.precision, enabled=n.enabled) for n in NUTRIENTS),
         # The newest main night (sleep.py), which the night sensors show.
         SensorSpec(KEY_LAST_SLEEP_ASLEEP, "h", "duration", STATE_CLASS_MEASUREMENT, precision=3),
         SensorSpec(

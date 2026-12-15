@@ -30,8 +30,8 @@ class OAuthClientPageTests(unittest.TestCase):
         callbacks = [link["href"] for link in scanned.links if link.get("rel") == "redirect_uri"]
         self.assertEqual(callbacks, ["halthy-ha://auth/callback"])
 
-    def test_canonical_client_id_uses_repository_pages_path(self):
-        self.assertIn({"rel": "canonical", "href": "https://mosher23.github.io/Halthy/"}, self.page.links)
+    def test_canonical_url_uses_public_domain(self):
+        self.assertIn({"rel": "canonical", "href": "https://halthy.app/"}, self.page.links)
 
     def test_page_does_not_receive_or_process_credentials(self):
         self.assertNotIn("form", self.page.tags)

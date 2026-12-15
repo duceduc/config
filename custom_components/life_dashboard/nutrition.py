@@ -1,7 +1,8 @@
 """What was eaten today, from the meals the ledger holds.
 
 The phone sends each meal (a NutritionRecord, or a food in HealthKit) with its calories,
-protein, carbs and fat. history.py sums each of those per day, keyed by the meal's uuid,
+protein, carbs and fat, and whatever else of a food label the food app wrote, such as fiber,
+sodium or vitamin C. history.py sums each of those per day, keyed by the meal's uuid,
 so a meal sent again or edited replaces its own share. The sensors read today's sums from
 there, so they are right after a restart and start again at 0 at midnight.
 """
@@ -17,6 +18,7 @@ from .payload import (
     KEY_CARBS_TODAY,
     KEY_FAT_TODAY,
     KEY_PROTEIN_TODAY,
+    NUTRIENTS,
     SensorUpdate,
 )
 
@@ -26,6 +28,7 @@ NUTRITION_SENSORS: Final[dict[str, str]] = {
     KEY_PROTEIN_TODAY: "nutrition_protein",
     KEY_CARBS_TODAY: "nutrition_carbs",
     KEY_FAT_TODAY: "nutrition_fat",
+    **{n.key: n.ledger_key for n in NUTRIENTS},
 }
 
 
@@ -36,7 +39,7 @@ def nutrition_updates(
     tz: tzinfo,
     known: frozenset[str] = frozenset(),
 ) -> list[SensorUpdate]:
-    """Today's four sums, for each one that has ever had a meal or already has a sensor.
+    """Today's sums, for each one that has ever had a meal or already has a sensor.
 
     A phone that never sent a meal gets no sensors. Once one exists it keeps going, at 0 on
     a day without meals, rather than holding yesterday's figure.

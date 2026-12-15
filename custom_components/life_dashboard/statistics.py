@@ -41,7 +41,7 @@ from .history import (
     seed_taken_over,
     settle_versions,
 )
-from .payload import SENSOR_SPECS
+from .payload import MICROGRAMS, NUTRIENTS, SENSOR_SPECS
 from .sleep import NIGHT_STATISTICS, night_rows
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,6 +84,7 @@ _DAY_UNITS: dict[str, str] = {
     "nutrition_protein": "g",
     "nutrition_carbs": "g",
     "nutrition_fat": "g",
+    **{n.ledger_key: n.unit for n in NUTRIENTS},
     "screen_time": "h",
     "sleep_deep": "h",
     "sleep_light": "h",
@@ -116,6 +117,7 @@ _NAMES: dict[str, str] = {
     "nutrition_protein": "protein eaten",
     "nutrition_carbs": "carbs eaten",
     "nutrition_fat": "fat eaten",
+    **{n.ledger_key: n.statistic_name for n in NUTRIENTS},
 }
 
 
@@ -131,6 +133,8 @@ _UNIT_CLASSES: dict[str, str] = {
     "L": "volume",
     "kg": "mass",
     "g": "mass",
+    "mg": "mass",
+    MICROGRAMS: "mass",
 }
 
 
