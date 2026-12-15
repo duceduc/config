@@ -42,7 +42,7 @@ ota:
 esp32_touch:
   setup_mode: false
 
-
+# increase number = less sensitive
 binary_sensor:
   - platform: esp32_touch
     name: 'Top'
