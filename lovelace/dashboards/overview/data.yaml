@@ -70,7 +70,7 @@ cards:
         template: four_sensors_tpl
         variables:
           - title: Door Detection Status
-          - entity_1: sensor.genkan_doorlock
+          - entity_1: binary_sensor.genkan_door_contact  #  sensor.genkan_doorlock
           - name_1: Genkan
           - entity_2: sensor.hallway_door
           - name_2: Hallway

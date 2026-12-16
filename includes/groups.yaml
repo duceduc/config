@@ -63,7 +63,7 @@
     - light.master
 
   bed_sensors:
-#    - binary_sensor.top
+    - binary_sensor.bed_sensor_top
     - binary_sensor.bed_sensor_middle
 
   echos:

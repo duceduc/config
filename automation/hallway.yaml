@@ -4,6 +4,8 @@
 #
 #########################################################
 
+## Replaced Aqara door battery on 12/16/2026
+
 - alias: 'motion hallway auto-on'
   mode: restart
   triggers:

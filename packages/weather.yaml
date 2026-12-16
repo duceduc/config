@@ -29,6 +29,8 @@ sensor:
       - sensor.living_airfreshener_temperature
       - sensor.bt_proxy_computer_temperature
       - sensor.kt_human_sensor_temperature
+      - sensor.sniffer0_temperature
+      - sensor.sniffer1_temperature
 
   - platform: average
     name: "average_mdf_temperature"
@@ -38,6 +40,15 @@ sensor:
     entities:
       - sensor.security_mdf_temperature
       - sensor.gk_airfreshener_temperature
+
+  - platform: average
+    name: "average_shion_temperature"
+    precision: 1
+    duration:
+      minutes: 15
+    entities:
+      - sensor.bt_proxy_shion_temperature
+      - sensor.shion_airfreshener_temperature
 
 
   - platform: history_stats

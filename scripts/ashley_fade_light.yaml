@@ -7,6 +7,9 @@
 
 # TESTING
   ashley_fadeout:
+    max: 10
+    mode: parallel
+    icon: mdi:lightbulb-on-50
     sequence:
       - service: script.ashley_fade_light
         data:
@@ -22,18 +25,19 @@
             hours: 0
             minutes: 0
             seconds: '{{ sec }}'
-    mode: parallel
-    max: 10
-    icon: mdi:lightbulb-on-50
+
 
 # TESTING
   ashley_fadein:
+    icon: mdi:lightbulb-on-50
+    mode: parallel
+    max: 10
     sequence:
       - service: script.ashley_fade_light
         data:
           lampBrightnessScale: zeroToOneHundred
           easingTypeInput: auto
-          endBrightnessPercent: '{{ 50 if now().hour >= 5 and now().hour < 17 else 75 }}'
+          endBrightnessPercent: '{{ 60 if now().hour >= 5 and now().hour < 17 else 80 }}'
           autoCancelThreshold: 10
           endBrightnessEntityScale: zeroToOneHundred
           minimumStepDelayInMilliseconds: 1000
@@ -43,9 +47,6 @@
             hours: 0
             minutes: 0
             seconds: '{{ sec }}'
-    mode: parallel
-    max: 10
-    icon: mdi:lightbulb-on-50
 
 
 
