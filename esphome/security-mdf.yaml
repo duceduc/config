@@ -20,7 +20,7 @@ esp32:
   framework:
     type: esp-idf
     advanced:
-      sram1_as_iram: false # reclaim space
+      sram1_as_iram: false # reclaim space. Needs false due to api disconnect.
       minimum_chip_revision: 3.1 # shrink firmware size
 
 esp32_camera:
