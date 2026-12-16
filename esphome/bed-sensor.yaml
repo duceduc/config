@@ -17,7 +17,7 @@ wifi:
   ssid: !secret ssid # .143 dhcp
   min_auth_mode: WPA2
   password: !secret ssid_pwd
-  fast_connect : true # possibly need this to fix api disconnect
+  fast_connect : true 
 #  use_address: 192.168.1.192
 #  manual_ip:
 #    static_ip: 192.168.1.192
