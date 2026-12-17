@@ -5,11 +5,14 @@
 substitutions:
   name: mr-human-sensor
 
+<<: !include .base.yaml
+
 packages:
   ld2410c: !include components/ld2410c.yaml
 
 esphome:
   name: $name
+  merge_warnings: false    
   platformio_options:
     board_build.flash_mode: dio
     board_build.f_cpu: 80000000L
@@ -17,7 +20,7 @@ esphome:
   project:
     name: Screek.Human Presence Sensor
     version: 1w
-  min_version: 2025.5.1
+#  min_version: 2025.5.1
 
 esp32:
   board: lolin_s2_mini
@@ -36,21 +39,5 @@ improv_serial:
 logger:
   hardware_uart: uart0
 
-wifi:
-  ssid: !secret ssid
-  password: !secret ssid_pwd
-#  use_address: 192.168.1.198
-
-
-api:
-  encryption:
-    key: !secret esphome_apikey
-
-ota:
-  - platform: esphome
-    password: !secret ota_pass
-
 web_server:
   port: 80
-
-#captive_portal:

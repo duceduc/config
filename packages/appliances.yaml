@@ -313,7 +313,7 @@ automation:
         entity_id: sensor.gosund_washer_power
         below: 7
         for: 34 # default 34
-#        id: 'done'
+        id: 'done'
 
 # TESTING
       - trigger: template

@@ -14,15 +14,10 @@ wifi:
   ssid: !secret ssid
   min_auth_mode: WPA2
   password: !secret ssid_pwd
-#  fast_connect: on # Needs this to fix constant disconnect from API ??
-#  power_save_mode : none # Needs this to fix constant disconnect from API ??
-  manual_ip:
-    static_ip: 192.168.1.88
-    subnet: 255.255.255.0
-    gateway: 192.168.1.1
 
 esphome:
   name: $name
+  merge_warnings: false
   platformio_options:
     board_build.flash_mode: dio
     board_build.f_cpu: 80000000L
@@ -35,9 +30,8 @@ esp32:
   board: wemos_d1_mini32
   framework:
     type: esp-idf
-    advanced: 
-      sram1_as_iram: false #set to false if firmware is < 2026.5. set to true to reclaim space.
-      minimum_chip_revision: 3.1 # shrink firmware size
+#    advanced:
+#      sram1_as_iram: true #set to false if firmware is < 2026.5. set to true to reclaim space.
 
 
 external_components:
@@ -52,10 +46,10 @@ external_components:
 
 bluetooth_proxy:
   active: true
-esp32_ble_tracker:
+esp32_ble_tracker: # may interfere with wifi. keep numbers low.
     scan_parameters:
-      window: 900ms
-      interval: 1000ms
+      window: 300ms # 900
+      interval: 320ms # 1000
 
 i2c: # for aht10
   sda: GPIO21

@@ -12,12 +12,15 @@ substitutions:
   temp_offset1: '0'
   hum_offset1: '0'
 
+<<: !include .base.yaml
+
 packages:
   aht10_dual: !include components/aht10-dual.yaml
   adc: !include components/adc.yaml
 
 esphome:
   name: $name
+  merge_warnings: false
   platformio_options:
     board_build.flash_mode: dio
     board_build.f_cpu: 80000000L
@@ -38,28 +41,26 @@ esp32:
   board: wemos_d1_mini32
   framework:
     type: esp-idf
-    advanced:
-      sram1_as_iram: false # reclaim space true
-      minimum_chip_revision: 3.1 # shrink firmware size
+#    advanced:
+#      sram1_as_iram: false # reclaim space true
+#      minimum_chip_revision: 3.1 # shrink firmware size
 
 improv_serial:
 
 logger:
   hardware_uart: uart0
 
-wifi:
-  ssid: !secret ssid
-  password: !secret ssid_pwd
+#wifi:
+#  ssid: !secret ssid
+#  password: !secret ssid_pwd
+# captive_portal:
+#api:
+#  encryption:
+#    key: !secret esphome_apikey
+#ota:
+#  - platform: esphome
+#    password: !secret ota_pass
 
-#captive_portal:
-
-api:
-  encryption:
-    key: !secret esphome_apikey
-
-ota:
-  - platform: esphome
-    password: !secret ota_pass
 
 i2c:
   - id: i2c_0 #aht10 master
@@ -97,7 +98,7 @@ binary_sensor:
       name: $hlk1 Still Target
 
   - platform: status # consolidate
-    name: Online
+    name: status
 
 sensor:
   - platform: internal_temperature
@@ -114,9 +115,9 @@ sensor:
     update_interval: 5s
 
   - platform: wifi_signal # consolidate
-    name: RSSI
+    name: wifi signal
     id: wifi_signal_db
-    update_interval: 5s
+    update_interval: 15s
     entity_category: "diagnostic"
 
   - platform: template

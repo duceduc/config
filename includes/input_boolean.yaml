@@ -23,10 +23,13 @@
     icon: mdi:alarm-light
     initial: off
 
+  snow:
+    name: Snow Lights
+    icon: mdi:snowflake
+
   randomize_vacation_lights:
     icon: mdi:beach
     initial: off
-
 
   defeat_sleep:
     name: 'Disable sleep on ESPHome'

@@ -2,6 +2,8 @@
 substitutions:
   name: bed-sensor
 
+<<: !include .base.yaml
+
 packages:
   stats: !include components/stats.yaml
   aircon: !include components/zw5620s.yaml
@@ -13,31 +15,12 @@ esp32:
   framework:
     type: esp-idf
 
-wifi:
-  ssid: !secret ssid # .143 dhcp
-  min_auth_mode: WPA2
-  password: !secret ssid_pwd
-  fast_connect : true 
-#  use_address: 192.168.1.192
-#  manual_ip:
-#    static_ip: 192.168.1.192
-#    subnet: 255.255.255.0
-#    gateway: 192.168.1.1
-
-
-#captive_portal:
-logger:
-
 mqtt:
   topic_prefix: esphome/$name
 #  discovery: false
   broker: 192.168.1.20
   username: !secret mqtt_user
   password: !secret mqtt_pass
-
-ota:
-  - platform: esphome
-    password: !secret ota_pass
 
 esp32_touch:
   setup_mode: false
@@ -47,7 +30,7 @@ binary_sensor:
   - platform: esp32_touch
     name: 'Top'
     pin: GPIO14
-    threshold: 25 #21
+    threshold: 19 #21
     id: top
     filters:
       - delayed_off: 1s

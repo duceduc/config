@@ -16,5 +16,6 @@ api:
 ota:
   - platform: esphome
     password: !secret ota_pass
+#    encryption:
 
 #captive_portal:

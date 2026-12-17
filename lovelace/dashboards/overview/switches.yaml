@@ -45,6 +45,8 @@ cards:
             name: WC Airfreshener
           - entity: switch.living_airfreshener
             name: Living Airfreshener
+          - entity: input_boolean.snow
+            name: Snow Lights            
           - entity: switch.floor_heat
             name: Floor Heater
           - entity: switch.sb_humidifier

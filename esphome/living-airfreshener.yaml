@@ -17,23 +17,12 @@ substitutions:
   # Cannister Squirt Capacity
   maxSquirts: "300" #default 280
 
+<<: !include .base.yaml
+
 packages:
   ld2410c: !include components/ld2410c-gen.yaml
   airfresh: !include components/airfresh-v2.yaml
   aht10: !include components/aht10.yaml
-
-<<: !include .base.yaml
-
-
-
-wifi:
-  ssid: !secret ssid 
-  min_auth_mode: WPA2
-  password: !secret ssid_pwd
-  #use_address: 192.168.1.89
-
-
-
 
 esphome:
   name: $name
@@ -45,17 +34,3 @@ status_led:
   pin:
     number: GPIO2 #ESP8266 OnBroad LED
     inverted: true # false=led on
-
-#sensor:
-#  - platform: wifi_signal
-#    name: wifi signal
-#    update_interval: 15s
-#    filters:
-#      - sliding_window_moving_average:
-#          window_size: 15
-#          send_every: 15
-#          send_first_at: 1
-
-#binary_sensor:
-#  - platform: status
-#    name: status

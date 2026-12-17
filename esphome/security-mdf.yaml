@@ -19,9 +19,8 @@ esp32:
   board: nodemcu-32s
   framework:
     type: esp-idf
-    advanced:
-      sram1_as_iram: false # reclaim space. Needs false due to api disconnect.
-      minimum_chip_revision: 3.1 # shrink firmware size
+#    advanced:
+#      sram1_as_iram: true # reclaim space. Needs false due to api disconnect.
 
 esp32_camera:
   name: ' '
@@ -60,7 +59,7 @@ light:
 
 sensor:
   - platform: wifi_signal
-    name: wifi signal
+    name: RSSI
     update_interval: 5s
     accuracy_decimals: 1
     filters:
@@ -94,7 +93,7 @@ sensor:
 
 binary_sensor:
   - platform: status
-    name: status
+    name: Online
 
 switch:
   - platform: restart

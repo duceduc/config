@@ -8,7 +8,7 @@ packages:
   stats: !include components/stats.yaml
   bme280: !include components/bme280.yaml
 
-<<: !include .base.yaml # .157
+<<: !include .base.yaml
 
 esphome:
   name: $name

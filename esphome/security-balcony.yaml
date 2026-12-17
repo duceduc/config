@@ -19,7 +19,7 @@ esp32:
 
 sensor:
   - platform: wifi_signal
-    name: wifi signal
+    name: RSSI
     update_interval: 15s
     filters:
       - sliding_window_moving_average:
@@ -29,12 +29,12 @@ sensor:
 
 binary_sensor:
   - platform: gpio
-    pin: GPIO14 # D17 ??
+    pin: GPIO14
     name: occupancy
     device_class: motion
 
   - platform: status
-    name: status
+    name: Online
 
 switch:
   - platform: restart

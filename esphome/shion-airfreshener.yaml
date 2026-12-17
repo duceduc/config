@@ -4,8 +4,6 @@
 
 substitutions:
   name: shion-airfreshener
-#  room: Shion
-
   temp_offset: "-.2"
   hum_offset: "3"
   # Timing Intervals: Adjust to suit your Need/Situation.
@@ -21,11 +19,11 @@ substitutions:
   # Cannister Squirt Capacity
   maxSquirts: "300" #max 280
 
+<<: !include .base.yaml
+
 packages:
   ld2410c: !include components/ld2410c-gen.yaml
   aht10: !include components/aht10.yaml
-
-<<: !include .base.yaml
 
 i2c: # for aht10
   sda: GPIO6 #D4
@@ -49,7 +47,7 @@ esp32:
   variant: esp32c3
   framework:
     type: esp-idf # May need to change to esp-idf arduino
-#    platform_version: 5.4.0
+
 
 globals:
   # Store the Cannister Percentage
@@ -163,12 +161,4 @@ sensor:
     update_interval: $interval1 min
     lambda: |-
       return (($maxSquirts-id(squirts))/$maxSquirts) * 100;
-
-#  - platform: wifi_signal
-#    name: wifi signal
-#    update_interval: 5s
-#    filters:
-#      - sliding_window_moving_average:
-#          window_size: 15
-#          send_every: 15
 

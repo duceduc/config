@@ -3,7 +3,6 @@
 # location - livingroom
 substitutions:
   name: sniffer1
-#  upper: Sniffer1
 
 packages:
   stats: !include components/stats.yaml
@@ -18,9 +17,9 @@ esp32:
   board: featheresp32 # need this chipset CP2104
   framework:
     type: esp-idf
-    advanced:
-      sram1_as_iram: true # reclaim space
-      minimum_chip_revision: 3.1 # shrink firmware size
+#    advanced:
+#      sram1_as_iram: true # reclaim space
+#      minimum_chip_revision: 3.1 # shrink firmware size
 
 color:
   - id: my_red
