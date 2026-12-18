@@ -1,8 +1,7 @@
  
-# Nee to fix the $name by removing it. ha uses device name be default.  
 sensor:
   - platform: wifi_signal
-    name: $name wifi signal # use RSSI
+    name: RSSI
     update_interval: 15s
     filters:
       - sliding_window_moving_average:
@@ -11,4 +10,4 @@ sensor:
 
 binary_sensor:
   - platform: status
-    name: $name status # use Online
+    name: Online

@@ -4,11 +4,11 @@ substitutions:
   temp_offset: '-3'
   hum_offset: '15'
 
+<<: !include .base.yaml
+
 packages:
   stats: !include components/stats.yaml
   bme280: !include components/bme280.yaml
-
-<<: !include .base.yaml
 
 esphome:
   name: $name

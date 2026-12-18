@@ -12,21 +12,21 @@ packages:
 
 esphome:
   name: $name
-  platformio_options:
-    board_build.flash_mode: dio
-    board_build.f_cpu: 80000000L
-
   project:
     name: Screek.Human_Sensor
-    version: 1w
+    version: 1w  
+#  platformio_options:
+#    board_build.flash_mode: dio
+#    board_build.f_cpu: 80000000L
 
 esp32:
   board: wemos_d1_mini32
   framework:
     type: esp-idf
-#    advanced:
-#      sram1_as_iram: true # reclaim space
-#      minimum_chip_revision: 3.0 # shrink firmware size
+    advanced:
+      flash_chip: generic # save IRAM        
+      sram1_as_iram: true # reclaim space
+      minimum_chip_revision: 3.0 # shrink firmware size
 
 external_components:
   - source:

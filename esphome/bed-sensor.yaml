@@ -14,6 +14,9 @@ esp32:
   board: nodemcu-32s
   framework:
     type: esp-idf
+    advanced:
+      flash_chip: generic # save IRAM
+      sram1_as_iram: true # reclaim space
 
 mqtt:
   topic_prefix: esphome/$name

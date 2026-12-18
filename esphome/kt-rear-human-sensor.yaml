@@ -12,23 +12,22 @@ packages:
 
 esphome:
   name: $name
-  merge_warnings: false  
-  platformio_options:
-    board_build.flash_mode: dio
-    board_build.f_cpu: 80000000L
-
+  merge_warnings: false
   project:
     name: Screek.Human Presence Sensor
     version: 1w
-#  min_version: 2025.5.1
+#  platformio_options:
+#    board_build.flash_mode: dio
+#    board_build.f_cpu: 80000000L
 
 esp32:
   board: lolin_s2_mini
   framework:
     type: esp-idf
+    advanced:
+      flash_chip: generic # save IRAM
 
 external_components:
-  # - source: github://screek-workshop/custom_components_support_for_screek_1u
   - source:
       type: git
       url: https://github.com/screekworkshop/custom_components_support_for_screek_1w

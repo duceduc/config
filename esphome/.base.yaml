@@ -1,4 +1,4 @@
-  
+
 wifi:
   ssid: !secret ssid
   min_auth_mode: WPA2
@@ -15,7 +15,7 @@ api:
 
 ota:
   - platform: esphome
-    password: !secret ota_pass
-#    encryption:
+    encryption:
+#    password: !secret ota_pass
 
 #captive_portal:

@@ -3,10 +3,11 @@ substitutions:
   name: security-balcony
   vertical_flip: 'false'
 
-packages:
-  cam: !include components/cam.yaml
-
 <<: !include .base.yaml
+
+packages:
+  stats: !include components/stats.yaml
+  cam: !include components/cam.yaml
 
 psram:  #neccessary after ESPHome update 2025_11_0
 
@@ -16,25 +17,15 @@ esp32:
   board: nodemcu-32s #esp-wrover-kit
   framework:
     type: esp-idf
-
-sensor:
-  - platform: wifi_signal
-    name: RSSI
-    update_interval: 15s
-    filters:
-      - sliding_window_moving_average:
-          window_size: 15
-          send_every: 15
-          send_first_at: 1
+    advanced:
+      flash_chip: generic # save IRAM
+      minimum_chip_revision: 3.0 # shrink firmware size
 
 binary_sensor:
   - platform: gpio
     pin: GPIO14
     name: occupancy
     device_class: motion
-
-  - platform: status
-    name: Online
 
 switch:
   - platform: restart

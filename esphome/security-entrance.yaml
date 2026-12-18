@@ -3,10 +3,11 @@ substitutions:
   name: security-entrance
   vertical_flip: 'true'
 
-packages:
-  cam: !include components/cam.yaml
+<<: !include .base.yaml
 
-<<: !include .base.yaml #.244
+packages:
+  stats: !include components/stats.yaml
+  cam: !include components/cam.yaml
 
 psram:  #neccessary after ESPHome update 2025_11_0
 
@@ -17,27 +18,14 @@ esp32:
   framework:
     type: esp-idf
     advanced:
+      flash_chip: generic # save IRAM
       sram1_as_iram: true # reclaim space
-      minimum_chip_revision: 3.1 # shrink firmware size
-
-sensor:
-  - platform: wifi_signal
-    name: wifi signal
-    update_interval: 15s
-    filters:
-      - sliding_window_moving_average:
-          window_size: 15
-          send_every: 15
-          send_first_at: 1
 
 binary_sensor:
   - platform: gpio
     pin: GPIO14
     name: occupancy
     device_class: motion
-
-  - platform: status
-    name: status
 
 switch:
   - platform: restart

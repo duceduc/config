@@ -4,50 +4,18 @@ substitutions:
   model: hc-s050-wifi
   name: usb-relay-adapter1
 
+<<: !include .base.yaml
+
 esphome:
-  name: usb-relay-adapter1
+  name: $name
   merge_warnings: false  
 bk72xx:
   board: generic-bk7231n-qfn32-tuya
-
-<<: !include .base.yaml
-
-
 
 wifi:
   ssid: !secret ssid
 #  min_auth_mode: WPA2
   password: !secret ssid_pwd
-
-
-
-
-#wifi:
-#  ssid: !secret ssid
-#  password: !secret ssid_pwd
-
-#logger:
-#  level: WARN
-#  baud_rate: 0
-#  hardware_uart: uart0
-
-#api:
-#  encryption:
-#    key: !secret esphome_apikey
-
-#ota:
-#  - platform: esphome
-#    password: !secret ota_pass
-
-
-
-
-
-
-
-
-
-
 
 switch:
   - platform: gpio

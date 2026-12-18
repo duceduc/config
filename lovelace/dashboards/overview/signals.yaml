@@ -65,10 +65,10 @@ cards:
           - entity: sensor.bed_sensor_wifi_signal
             name: Bed Sensor
           - entity: sensor.living_room_lr_radar_rssi
-            name: Livingroom Sensors
-          - entity: sensor.security_balcony_wifi_signal
+            name: Livingroom Sensor
+          - entity: sensor.security_balcony_rssi
             name: Balcony Camera
-          - entity: sensor.security_mdf_wifi_signal
+          - entity: sensor.security_mdf_rssi
             name: MDF Camera
         severity:
           - color: var(--label-badge-green)
@@ -126,7 +126,7 @@ cards:
             name: Wash Room
 
           - type: divider
-          - entity: binary_sensor.security_mdf_status
+          - entity: binary_sensor.security_mdf_online
             name: MDF Security
           - entity: binary_sensor.entry_human_sensor_status
             name: Entry

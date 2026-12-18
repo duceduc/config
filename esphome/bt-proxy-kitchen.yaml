@@ -10,16 +10,17 @@ packages:
 
 captive_portal:
 
-#API CRASHING. MAY NEED TO FLASH VIA USB TO UPDATE TO LATSET BOOTLOADER.
+#If API crashing,  remove all advanced below.
 esp32:
   variant: esp32
   framework:
     type: esp-idf
-#    advanced:
-#      sram1_as_iram: true #set to false if firmware is < 2026.5. set to true to reclaim space.
+    advanced:
+      flash_chip: generic # save IRAM
+      sram1_as_iram: true # set to true to reclaim space.
 
 esphome:
-  name: $name
+  name: $name  
   name_add_mac_suffix: false
 
 esp32_ble_tracker: # may interfere with wifi. keep numbers low.

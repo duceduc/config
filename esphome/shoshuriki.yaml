@@ -16,10 +16,10 @@ substitutions:
   # Cannister Squirt Capacity
   maxSquirts: "1460" #max 1450
 
+<<: !include .base.yaml
+
 packages:
   aht10: !include components/aht10.yaml
-
-<<: !include .base.yaml
 
 i2c: # for aht10
   sda: GPIO6
@@ -28,15 +28,16 @@ i2c: # for aht10
 
 esphome:
   name: $name
-  platformio_options:
-    board_build.flash_mode: dio
+#  platformio_options:
+#    board_build.flash_mode: dio
 
 esp32:
   board: seeed_xiao_esp32c3
   variant: esp32c3
   framework:
     type: esp-idf
-#    platform_version: 5.4.0
+    advanced:
+      flash_chip: generic # save IRAM
 
 globals:
   # Store the Cannister Percentage

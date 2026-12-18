@@ -19,8 +19,9 @@ esp32:
   board: nodemcu-32s
   framework:
     type: esp-idf
-#    advanced:
-#      sram1_as_iram: true # reclaim space. Needs false due to api disconnect.
+    advanced:
+      flash_chip: generic # save IRAM
+      sram1_as_iram: true # reclaim space true
 
 esp32_camera:
   name: ' '
@@ -58,16 +59,6 @@ light:
     output: gpio_3
 
 sensor:
-  - platform: wifi_signal
-    name: RSSI
-    update_interval: 5s
-    accuracy_decimals: 1
-    filters:
-      - sliding_window_moving_average:
-          window_size: 15
-          send_every: 15
-          send_first_at: 5
-
   - platform: dht
     model: AM2302
     update_interval: 15s
@@ -90,10 +81,6 @@ sensor:
             window_size: 15
             send_every: 15
             send_first_at: 1
-
-binary_sensor:
-  - platform: status
-    name: Online
 
 switch:
   - platform: restart

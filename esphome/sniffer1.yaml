@@ -4,11 +4,11 @@
 substitutions:
   name: sniffer1
 
+<<: !include .base.yaml
+
 packages:
   stats: !include components/stats.yaml
   bme680: !include components/bme680.yaml
-
-<<: !include .base.yaml
 
 ## [ unable to FLASH via usb. ram error of some sort. ]
 esphome:

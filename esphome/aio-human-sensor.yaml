@@ -21,14 +21,13 @@ packages:
 esphome:
   name: $name
   merge_warnings: false
-  platformio_options:
-    board_build.flash_mode: dio
-    board_build.f_cpu: 80000000L
-
   project:
     name: Screek.Human Presence Sensor
     version: 1U
-  min_version: 2025.5.1
+  min_version: 2025.5.1  
+#  platformio_options:
+#    board_build.flash_mode: dio
+#    board_build.f_cpu: 80000000L
 
 external_components:
   - source:
@@ -41,26 +40,15 @@ esp32:
   board: wemos_d1_mini32
   framework:
     type: esp-idf
-#    advanced:
-#      sram1_as_iram: false # reclaim space true
-#      minimum_chip_revision: 3.1 # shrink firmware size
+    advanced:
+      flash_chip: generic # save IRAM
+      sram1_as_iram: true # reclaim space true
+      minimum_chip_revision: 3.1 # shrink firmware size
 
 improv_serial:
 
 logger:
   hardware_uart: uart0
-
-#wifi:
-#  ssid: !secret ssid
-#  password: !secret ssid_pwd
-# captive_portal:
-#api:
-#  encryption:
-#    key: !secret esphome_apikey
-#ota:
-#  - platform: esphome
-#    password: !secret ota_pass
-
 
 i2c:
   - id: i2c_0 #aht10 master

@@ -14,9 +14,10 @@ esp32:
   variant: esp32
   framework:
     type: esp-idf
-#    advanced:
-#      sram1_as_iram: true # reclaim space
-#      minimum_chip_revision: 3.1 # shrink firmware size
+    advanced:
+      flash_chip: generic # save IRAM    
+      sram1_as_iram: true # reclaim space
+      minimum_chip_revision: 3.1 # shrink firmware size
 
 esphome:
   name: $name

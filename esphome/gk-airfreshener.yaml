@@ -1,10 +1,6 @@
 # MAC: 94:A9:90:6E:9A:B0
-# change network ssid
-# https://0xbadcoffee.se/blog/migrating-esphome-devices-to-a-new-network-ota
-
 substitutions:
   name: gk-airfreshener
-#  room: Gk
 
   temp_offset: "0"
   hum_offset: "0"
@@ -19,17 +15,11 @@ substitutions:
   # Cannister Squirt Capacity
   maxSquirts: "320" #max 280
 
+<<: !include .base.yaml
+
 packages:
   ld2410c: !include components/ld2410c-gen.yaml
   aht10: !include components/aht10.yaml
-
-<<: !include .base.yaml
-
-wifi:
-  ssid: !secret ssid
-  password: !secret ssid_pwd
-  output_power: 8.5dB
-
 
 i2c: # for aht10
   sda: GPIO5
@@ -46,14 +36,17 @@ uart:
 
 esphome:
   name: $name
-  platformio_options:
-    board_build.flash_mode: dio
+
+#  platformio_options:
+#    board_build.flash_mode: dio
+
 esp32:
   board: esp32-c3-devkitm-1
   variant: esp32c3
   framework:
     type: esp-idf
-#    type: arduino # esp-idf (need to use cable when switching between types)
+    advanced:
+      flash_chip: generic # save IRAM
 
 globals:
   # Store the Cannister Percentage
@@ -165,13 +158,3 @@ sensor:
     update_interval: $interval1 min
     lambda: |-
       return (($maxSquirts-id(squirts))/$maxSquirts) * 100;
-
-
-#  - platform: wifi_signal
-#    name: wifi signal
-#    update_interval: 5s
-#    filters:
-#      - sliding_window_moving_average:
-#          window_size: 15
-#          send_every: 15
-

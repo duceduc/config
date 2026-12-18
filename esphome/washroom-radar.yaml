@@ -3,33 +3,18 @@ substitutions:
   temp_offset: '-5'
   hum_offset: '18'
 
+<<: !include .base.yaml
+
 packages:
   ld2410c: !include components/ld2410c-gen.yaml
   aht10: !include components/aht10.yaml
 
-<<: !include .base.yaml
-
 esphome:
   name: washroom-radar
 esp8266:
-  board: d1_mini  
+  board: d1_mini
 
 status_led:
   pin:
     number: GPIO2
     inverted: true # true off blue led
-
-
-
-#  platformio_options:
-#    board_build.flash_mode: dio
-#  project:
-#    name: Screek.Human_Sensor
-#    version: 1w
-
-#external_components:
-#  - source:
-#      type: git
-#      url: https://github.com/screekworkshop/custom_components_support_for_screek_1w
-#      ref: main
-#    components: [ ld2410 ]

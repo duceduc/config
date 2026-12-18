@@ -16,6 +16,8 @@ substitutions:
   # Cannister Squirt Capacity
   maxSquirts: "300" #max 280
 
+<<: !include .base.yaml
+
 packages:
   ld2410c: !include components/ld2410c-gen.yaml
   aht10: !include components/aht10.yaml
@@ -27,8 +29,6 @@ external_components:
       type: git
       url: https://github.com/Reubertt/esphome-components
     components: [volume_sensor]
-
-<<: !include .base.yaml
 
 i2c: # for aht10
   sda: GPIO6 #D4
@@ -45,13 +45,16 @@ uart: # for ld2410
 
 esphome:
   name: $name
-  platformio_options:
-    board_build.flash_mode: dio
+#  platformio_options:
+#    board_build.flash_mode: dio
+
 esp32:
   board: seeed_xiao_esp32c3
   variant: esp32c3
   framework:
     type: esp-idf
+    advanced:
+      flash_chip: generic # save IRAM
 
 globals:
   # Store the Cannister Percentage
@@ -103,8 +106,6 @@ binary_sensor: # not working for small glade
             id(can_level).publish_state(100);
             global_preferences->sync();
             }
-#  - platform: status
-#    name: status
 
 select:
   # Drop-Down Menu, "Select" in Home Assistant for Interval Automation

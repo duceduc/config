@@ -3,10 +3,10 @@
 substitutions:
   name: razer-leviathan-player
 
+<<: !include .base.yaml
+
 packages:
   stats: !include components/stats.yaml
-
-<<: !include .base.yaml
 
 esphome:
   name: $name
@@ -14,8 +14,9 @@ esp32:
   board: nodemcu-32s
   framework:
     type: esp-idf
-#    advanced:
-#      sram1_as_iram: true # reclaim space
+    advanced:
+      flash_chip: generic # save IRAM
+      sram1_as_iram: true # reclaim space true
 
 i2s_audio:
   - id: i2s_out
@@ -26,7 +27,7 @@ speaker:
   - platform: i2s_audio
     id: output_speaker
     i2s_audio_id: i2s_out
-    i2s_dout_pin: GPIO22 # pin 22 working
+    i2s_dout_pin: GPIO22
     dac_type: external
     sample_rate: 48000
     bits_per_sample: 16bit
