@@ -54,7 +54,7 @@
         type: module
       - url: /local/custom_ui/life-dashboard-sleep-card.js?v2
         type: module
-      - url: /local/custom_ui/ha-snow-lights.js?v=1
+      - url: /local/custom_ui/ha-snow-lights.js?v=2
         type: module
 
       - url: /local/custom_ui/vertical-stack-in-card.js?v=3

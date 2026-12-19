@@ -94,17 +94,17 @@ automation:
   - alias: 'Charge Balcony Camera'
     triggers:
       - platform: numeric_state
-        entity_id: sensor.balcony_battery_percentage
+        entity_id: sensor.balcony_battery
         below: 25
       - platform: numeric_state
-        entity_id: sensor.balcony_battery_percentage
+        entity_id: sensor.balcony_battery
         above: 95
     conditions: []
     actions:
       - choose:
           - conditions:
               - condition: numeric_state
-                entity_id: sensor.balcony_battery_percentage
+                entity_id: sensor.balcony_battery
                 below: 25
             sequence:
               - action: switch.turn_on
@@ -116,7 +116,7 @@ automation:
                   message: "Balcony camera battery is currently charging."
           - conditions:
               - condition: numeric_state
-                entity_id: sensor.balcony_battery_percentage
+                entity_id: sensor.balcony_battery
                 above: 95
             sequence:
               - action: switch.turn_off

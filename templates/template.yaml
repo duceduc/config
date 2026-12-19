@@ -52,6 +52,7 @@
         state: >
           {{ ((as_timestamp(now().replace(month=10, day=31)) - as_timestamp(now()) | int) / 86400) | round(0) +1 }}
 
+# https://community.home-assistant.io/t/to-line-dry-or-not-to-line-dry/235079
       - name: Line Dry Time
         unique_id: line_dry_time
 #        unit_of_measurement: Mins
