@@ -1,7 +1,6 @@
 # [10:52:1C:62:EC:48]
 substitutions:
   name: security-mdf
-#  ssid: !secret ssid2
 
 <<: !include .base.yaml
 
@@ -67,7 +66,7 @@ sensor:
       allow_other_uses: true
     temperature:
       name: Temperature
-      accuracy_decimals: 1      
+      accuracy_decimals: 1
       filters:
         - sliding_window_moving_average:
             window_size: 15
@@ -75,7 +74,7 @@ sensor:
             send_first_at: 1
     humidity:
       name: Humidity
-      accuracy_decimals: 1      
+      accuracy_decimals: 1
       filters:
         - sliding_window_moving_average:
             window_size: 15
