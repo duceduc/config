@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import tempfile
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, is_dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -279,6 +280,16 @@ def _with_view(url: str, view: str | None, handover: str | None = None) -> str:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
+def _renew_view_url(previous_url: str, new_url: str) -> str:
+    """Refresh the signed URL while keeping a ticket scoped to its original source."""
+    previous = urlsplit(previous_url)
+    renewed = urlsplit(new_url)
+    ticket = (dict(parse_qsl(previous.query)).get("handover")
+              if (previous.scheme, previous.netloc, previous.path)
+              == (renewed.scheme, renewed.netloc, renewed.path) else None)
+    return _with_view(new_url, _view_of(previous_url), ticket)
+
+
 def _carries_audio(url: str) -> bool:
     """Return whether a gateway URL is a live audio transport rather than raw video."""
     return urlsplit(url).path.rsplit("/", 1)[-1] in ("live.ts", "live-native.ts")
@@ -474,7 +485,7 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
 
                             # Ordinary reconnects retain the output and view mark.
                             # Restarting here would invalidate its browser playlist.
-                            stream.source = _with_view(source, _view_of(stream.source))
+                            stream.source = _renew_view_url(stream.source, source)
                     else:
                         stream.source = _view_for(self, source)
             except (GatewayClientError, asyncio.TimeoutError):
@@ -683,12 +694,14 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
             return
         self._stream_source_refreshing = True
         try:
-            source = await self._async_stream_url()
+            source = await asyncio.wait_for(
+                self._async_stream_url(), timeout=STREAM_URL_RENEWAL_TIMEOUT
+            )
             if self.hass is not None and self.stream is stream and (
                 stream.outputs() or stream.dynamic_stream_settings.preload_stream
             ):
-                stream.source = _with_view(source, _view_of(stream.source))
-        except GatewayClientError:
+                stream.source = _renew_view_url(stream.source, source)
+        except (GatewayClientError, asyncio.TimeoutError):
             _LOGGER.debug("Stream URL renewal failed, keeping the previous URL")
         finally:
             self._stream_source_refreshing = False
@@ -1021,6 +1034,25 @@ class EufyGatewaySharedLensCamera(EufyGatewayCamera):
         raise HomeAssistantError("Use camera.record to record this shared lens")
 
 
+async def _async_renew_nvr_view_source(
+    camera: EufyGatewayMultiViewCamera | EufyGatewayLayoutCamera,
+    stream: Stream,
+    fetch: Callable[[], Awaitable[str]],
+    lock: asyncio.Lock,
+) -> None:
+    """Share renewal and apply its URL only to the same cached view."""
+    previous = stream.source
+    async with lock:
+        if camera.hass is None or camera.stream is not stream or stream.source != previous:
+            return
+        try:
+            source = await asyncio.wait_for(fetch(), timeout=STREAM_URL_RENEWAL_TIMEOUT)
+            if camera.hass is not None and camera.stream is stream and stream.source == previous:
+                stream.source = source
+        except (GatewayClientError, asyncio.TimeoutError):
+            _LOGGER.debug("NVR view URL renewal failed, keeping the previous URL")
+
+
 class EufyGatewayMultiViewCamera(EufyStationEntity, Camera):
     """Own one optional multi-view camera on an NVR's existing HA device.
 
@@ -1040,7 +1072,7 @@ class EufyGatewayMultiViewCamera(EufyStationEntity, Camera):
         Camera.__init__(self)
         self._attr_unique_id = f"{serial}_multiview_camera"
         self._h264_compatibility = h264_compatibility
-        self._stream_source_refreshing = False
+        self._source_renewal_lock = asyncio.Lock()
         self._placeholder: bytes | None = None
 
         # Raw video carries no timestamps HA can use, so it times frames on arrival.
@@ -1081,19 +1113,11 @@ class EufyGatewayMultiViewCamera(EufyStationEntity, Camera):
         """
         cached = self.stream
         stream = await super().async_create_stream()
-        if (stream is None or stream is not cached or self._stream_source_refreshing
+        if (stream is None or stream is not cached
                 or stream.dynamic_stream_settings.preload_stream or "recorder" in stream.outputs()
                 or stream.outputs() and stream.available):
             return stream
-        self._stream_source_refreshing = True
-        try:
-            source = await asyncio.wait_for(self._async_multiview_url(), timeout=STREAM_URL_RENEWAL_TIMEOUT)
-            if self.hass is not None and self.stream is stream:
-                stream.source = source
-        except (GatewayClientError, asyncio.TimeoutError):
-            _LOGGER.debug("Multi-view URL renewal failed, keeping the previous URL")
-        finally:
-            self._stream_source_refreshing = False
+        await _async_renew_nvr_view_source(self, stream, self._async_multiview_url, self._source_renewal_lock)
         return stream
 
     async def _async_doorbell_changed(self) -> None:
@@ -1158,19 +1182,11 @@ class EufyGatewayMultiViewCamera(EufyStationEntity, Camera):
         """Store a fresh URL for HA's next reconnect, without restarting a running view."""
         del now
         stream = self.stream
-        if self.hass is None or stream is None or self._stream_source_refreshing:
+        if stream is None or self._source_renewal_lock.locked():
             return
         if not stream.outputs() and not stream.dynamic_stream_settings.preload_stream:
             return
-        self._stream_source_refreshing = True
-        try:
-            source = await self._async_multiview_url()
-            if self.hass is not None and self.stream is stream:
-                stream.source = source
-        except GatewayClientError:
-            _LOGGER.debug("Multi-view URL renewal failed, keeping the previous URL")
-        finally:
-            self._stream_source_refreshing = False
+        await _async_renew_nvr_view_source(self, stream, self._async_multiview_url, self._source_renewal_lock)
 
 
 def _layout_choice(value: Any) -> dict[str, Any] | None:
@@ -1208,7 +1224,7 @@ class EufyGatewayLayoutCamera(EufyStationEntity, Camera, RestoreEntity):
         self._choice: dict[str, Any] = {"layout": "auto", "cells": []}
         self._map: dict[str, Any] | None = None
         self._lock = asyncio.Lock()
-        self._stream_source_refreshing = False
+        self._source_renewal_lock = asyncio.Lock()
         self._placeholder: bytes | None = None
 
         # Raw video carries no timestamps HA can use, so it times frames on arrival.
@@ -1380,19 +1396,11 @@ class EufyGatewayLayoutCamera(EufyStationEntity, Camera, RestoreEntity):
         """Store a fresh URL for HA's next reconnect, without restarting a running view."""
         del now
         stream = self.stream
-        if self.hass is None or stream is None or self._stream_source_refreshing:
+        if stream is None or self._source_renewal_lock.locked():
             return
         if not stream.outputs() and not stream.dynamic_stream_settings.preload_stream:
             return
-        self._stream_source_refreshing = True
-        try:
-            source = await self._async_layout_url()
-            if self.hass is not None and self.stream is stream:
-                stream.source = source
-        except GatewayClientError:
-            _LOGGER.debug("Layout URL renewal failed, keeping the previous URL")
-        finally:
-            self._stream_source_refreshing = False
+        await _async_renew_nvr_view_source(self, stream, self._async_layout_url, self._source_renewal_lock)
 
     async def async_create_stream(self) -> Stream | None:
         """Give a view that comes back to an unwatched stream a fresh URL before it starts.
@@ -1405,19 +1413,11 @@ class EufyGatewayLayoutCamera(EufyStationEntity, Camera, RestoreEntity):
         """
         cached = self.stream
         stream = await super().async_create_stream()
-        if (stream is None or stream is not cached or self._stream_source_refreshing
+        if (stream is None or stream is not cached
                 or stream.dynamic_stream_settings.preload_stream or "recorder" in stream.outputs()
                 or stream.outputs() and stream.available):
             return stream
-        self._stream_source_refreshing = True
-        try:
-            source = await asyncio.wait_for(self._async_layout_url(), timeout=STREAM_URL_RENEWAL_TIMEOUT)
-            if self.hass is not None and self.stream is stream:
-                stream.source = source
-        except (GatewayClientError, asyncio.TimeoutError):
-            _LOGGER.debug("Layout URL renewal failed, keeping the previous URL")
-        finally:
-            self._stream_source_refreshing = False
+        await _async_renew_nvr_view_source(self, stream, self._async_layout_url, self._source_renewal_lock)
         return stream
 
 

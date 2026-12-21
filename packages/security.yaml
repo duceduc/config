@@ -121,6 +121,10 @@ automation:
             sequence:
               - action: switch.turn_off
                 entity_id: switch.usb_relay_adapter1_relay
+              - condition: template # disable motion light
+                value_template: >-
+                  {%- set trig = (now() - states.switch.usb_relay_adapter1_relay.last_changed).seconds -%}
+                    {{ is_state('switch.usb_relay_adapter1_relay', 'off') and trig < 20 }}
               - action: script.text_notify
                 data:
                   who: "duc"
