@@ -53,9 +53,9 @@
           {{ ((as_timestamp(now().replace(month=10, day=31)) - as_timestamp(now()) | int) / 86400) | round(0) +1 }}
 
 # https://community.home-assistant.io/t/to-line-dry-or-not-to-line-dry/235079
+# If you don't have solar, setup an array facing south (185 degrees)  at a 45 degrees angle and 1000w in solor.integration.
       - name: Line Dry Time
         unique_id: line_dry_time
-#        unit_of_measurement: Mins
         state: >
           {% set weather_entity = 'weather.my_weather' %}
           {% if states('sensor.lr_radar_illuminance') | float(0) <= 0.80 %}
@@ -75,6 +75,88 @@
           {% set d = (1-humidity)*ea %}
           {% set e = (delta*rn+y*(6.43*(1+0.536*wind)*d))/(lamda*(delta+y)) %}
           {{((0.2/(e))*1440)|round(2)}}
+
+
+#          {% set weather_entity = "weather.my_weather" %}
+#          {% set rn = 9.4*states("sensor.solar_energy_estimated_energy_production_this_hour")|float/1.000 %}
+#          {% set max_hours = 8 %}
+#          {% set elevation_meters = 300 %}
+#          {% set minutes_to_sunset = ((state_attr('sun.sun', 'next_setting') | as_datetime | as_local- now()).total_seconds() / 60) | round(0) %}
+
+#          {% set variables = namespace(wind= 0,pressure = 0) %}
+#          {% set wind_speed_possible_units = [['mm/s', 0.001],
+#             ['in/s',0.0254],
+#             ['ft/s',0.3048],
+#             ['m/s', 1],
+#             ['m/min', 0.0166667],
+#             ['km/h',0.277777778],
+#             ['mph',0.447027269],
+#             ['kn',0.514444],
+#             ['Beaufort', 0]] %}
+
+#          {% for unit in wind_speed_possible_units -%}
+#            {%-if state_attr(weather_entity, "wind_speed_unit") == unit[0] -%}
+#              {%if unit[0]  == "Beaufort" %}{#Beaufort isn't straight multiplication, need to get weird here#}
+#                {% set variables.wind  = (state_attr(weather_entity, "wind_speed")|float(0))**(3/2)*0.0166667 %}
+#              {% else %}{#everything else is just multiplcation#}
+#                {% set variables.wind = (state_attr(weather_entity, "wind_speed")|float(0))*unit[1] -%}
+#              {% endif %}
+#            {% endif -%}
+#          {% endfor %}
+#          {% set wind = variables.wind %}
+
+#          {% set pressure_possible_units = [['mbar', 1],
+#             ['hpa', 1],
+#             ['Pa',0.01],
+#             ['kPa',10],
+#             ['cPa',1000],
+#             ['bar',1000],
+#             ['mPa',10000],
+#             ['inHg',33.8639],
+#             ['psi',68.9476],
+#             ['inH₂O',2.4884],
+#             ['mmHg',1.33322],
+#             ['atm',1013.25]] %}
+#          {% set pressure = 0 %}
+#          {% for unit in pressure_possible_units -%}
+#            {%-if state_attr(weather_entity, "pressure_unit") == unit[0] -%}
+#               {%set variables.pressure = (state_attr(weather_entity, "pressure")|float(1013.25))*unit[1] -%}
+#            {% endif -%}
+#          {% endfor %}
+#          {% set pressure = variables.pressure %}
+
+#          {#Skipping the for loops here cause there are only 3 options, and °F isn't straight addition#}
+#          {% if state_attr(weather_entity, "temperature_unit") == "K" %}
+#           {% set temp = (state_attr(weather_entity, "temperature")|float) %}
+#          {% elif state_attr(weather_entity, "temperature_unit") == "°F" %}
+#           {% set temp = ((state_attr(weather_entity, "temperature")|float)-32)*5/9+273 %}
+#          {% elif state_attr(weather_entity, "temperature_unit") == "°C" %}
+#           {% set temp = (state_attr(weather_entity, "temperature")|float)+273 %}
+#          {% endif %}
+#          {#relateive humidity is always in % #}
+#          {% set humidity = state_attr(weather_entity,"humidity")|float/100 %}
+
+#          {% set pressure = (pressure * (1 - (0.0065 * elevation_meters) / (temp + 0.0065 * elevation_meters)) ** 5.257) %}
+#
+#          {% set delta=((5336/temp)**(21.07-(5336/temp))) %}
+#          {% set lamda=2.501-0.002361*(temp-273) %}
+#          {% set y=(0.0016286*pressure)/lamda %}
+#          {% set ea=1**(21.07-(5336/temp)) %}
+#          {% set d=(1-humidity)*ea%}
+#          {% set e=(delta*rn+y*(6.43*(1+0.536*wind)*d))/(lamda*(delta+y)) %}
+#          {% if e==0 %}
+#            0
+#          {% else %}
+#            {% set time_to_dry_in_minutes = ((0.2/(e))*1440) %}
+#            {% if time_to_dry_in_minutes > (max_hours*60) or time_to_dry_in_minutes > minutes_to_sunset %}
+#              0
+#            {% else %}
+#            {{time_to_dry_in_minutes|round(2)}}
+#            {% endif %}
+#          {% endif %}
+
+
+
 
 
       - name: wakeup alarm time

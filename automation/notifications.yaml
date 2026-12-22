@@ -185,7 +185,6 @@
   actions:
     - variables:
         date: "{{ as_timestamp(now() + timedelta(days = 12))|timestamp_custom('%-m/%d/%Y', true ) }}"
-
     - action: script.text_notify
       data:
         who: discord_eta

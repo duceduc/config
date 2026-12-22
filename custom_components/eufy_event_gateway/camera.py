@@ -40,7 +40,7 @@ except ImportError:
     CameraEntityCapabilities = None
 
 from homeassistant.components.stream.const import CONF_USE_WALLCLOCK_AS_TIMESTAMPS
-from homeassistant.const import ATTR_ENTITY_ID, CONF_FILENAME
+from homeassistant.const import CONF_FILENAME
 from homeassistant.core import HomeAssistant, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -57,6 +57,7 @@ from homeassistant.util import dt as dt_util
 from . import EufyGatewayConfigEntry
 from .client import GatewayClientError
 from .coordinator import EufyGatewayCoordinator
+from .image_cache import allow_retained_fallback, usable_image
 from .entity import EufyGatewayEntity, EufyStationEntity
 from .const import (
     CONF_FAST_NATIVE_HLS,
@@ -355,6 +356,7 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
         self._planned_hls_handover = planned_hls_handover
         self._hls_idle_stream: Stream | None = None
         self._hls_activity: HlsViewActivity | None = None
+        self._stream_open_lock = asyncio.Lock()
         self._stream_source_refreshing = False
         self._cloud_metadata_busy = False
 
@@ -449,19 +451,20 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
         """
         cached = self.stream
 
-        # A person is coming back to a camera whose NVR call moved away. Home
-        # Assistant keeps that stream for a while, but it can only retry a view
-        # that has had its turn and holds old video. Its worker also stops for good
-        # if the source changes during a retry wait, so start a new stream instead.
-        # A native pane has its own call, which the main camera's stream state does not describe.
-        if (cached is not None and not cached.dynamic_stream_settings.preload_stream
-                and "recorder" not in cached.outputs() and not getattr(self, "_own_nvr_call", False)
-                and (self.camera.get("hlsIdleHandoverSupported") is True
-                     and self.camera.get("stream", {}).get("state") in {"idle", "stopping", "error"}
-                     or getattr(getattr(self, "_hls_activity", None), "expiring", False))):
-            await cached.stop()
-            self.stream = cached = None
-        stream = await super().async_create_stream()
+        # Retire a lost shared call before HA creates its replacement. A request
+        # queued during retirement can only retire the stream it originally saw.
+        async with self._stream_open_lock:
+            if (cached is not None and self.stream is cached
+                    and not cached.dynamic_stream_settings.preload_stream
+                    and "recorder" not in cached.outputs() and not getattr(self, "_own_nvr_call", False)
+                    and (self.camera.get("hlsIdleHandoverSupported") is True
+                         and self.camera.get("stream", {}).get("state") in {"idle", "stopping", "error"}
+                         or getattr(getattr(self, "_hls_activity", None), "expiring", False))):
+                await cached.stop()
+                if self.stream is cached:
+                    self.stream = None
+            cached = self.stream
+            stream = await super().async_create_stream()
         if stream is None:
             return stream
         preload = stream.dynamic_stream_settings.preload_stream
@@ -529,17 +532,17 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
                 stream_data = hass_data.get("stream") if isinstance(hass_data, dict) else None
                 global_settings = stream_data.get("settings") if isinstance(stream_data, dict) else None
                 minimum = getattr(settings, "min_segment_duration", None)
+                low_latency = getattr(settings, "ll_hls", None)
                 if (global_settings is not None and settings is not global_settings
                         and type(settings).__module__ == "homeassistant.components.stream.core"
                         and type(settings).__name__ == "StreamSettings"
-                        and getattr(settings, "ll_hls", None) is True
+                        and (low_latency is True or
+                             low_latency is False and self._fast_native_hls is True and self._native_video)
                         and type(minimum) is float and 1.9 < minimum <= 9.9):
 
-                    # HA copies settings for each Stream. This public output
-                    # shares only that camera's copy with its not-yet-started
-                    # worker. The ordinary C31 now uses HLS for URL renewal,
-                    # so its startup must not inherit six-second segments.
-                    # Use HA's two-second target minus its 0.1s margin.
+                    # Use the camera's own settings before its worker starts.
+                    # Ordinary HLS waits for full segments, so enable shorter
+                    # ones there only when the user chose faster native startup.
                     try:
                         settings.min_segment_duration = 1.9
                     except (AttributeError, TypeError):
@@ -764,6 +767,7 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
         }
         reported = self.camera.get("reportedSettings") or {}
         for field, attribute in (
+            ("cameraEnabled", "reported_camera_enabled"),
             ("imageFlipped", "reported_image_flipped"),
             ("statusLedEnabled", "reported_status_indicator_enabled"),
             ("soundDetectionEnabled", "reported_sound_detection_enabled"),
@@ -775,6 +779,7 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
             ("solarConnected24h", "reported_solar_connected_24h"),
             ("antiTheftDetectionEnabled", "reported_anti_theft_detection_enabled"),
             ("spotlightEnabled", "reported_spotlight_enabled"),
+            ("manualFloodlightEnabled", "reported_manual_floodlight_enabled"),
         ):
             if isinstance(reported.get(field), bool):
                 attributes[attribute] = reported[field]
@@ -787,6 +792,10 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
             value = reported.get(field)
             if type(value) is int and 0 <= value <= maximum:
                 attributes[attribute] = value
+        tracking = self.camera.get("aiTrackingEnabled")
+        if (self.camera.get("model") == "T8E00" and self.camera.get("nvrLiveControlsSupported") is True
+                and isinstance(tracking, bool)):
+            attributes["reported_ai_tracking_enabled"] = tracking
         mode = reported.get("workingMode")
         if mode in ("Optimal Battery Life", "Optimal Surveillance", "Customize Recording"):
             attributes["reported_working_mode"] = mode
@@ -831,6 +840,7 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
         return await self.coordinator.image_cache.async_image(
             self.serial, "snapshot",
             lambda: self.coordinator.client.snapshot(self.serial),
+            allow_fallback=allow_retained_fallback(self.camera, self.serial),
         )
 
     async def stream_source(self) -> str | None:
@@ -925,15 +935,16 @@ class EufyGatewayCamera(EufyGatewayEntity, Camera):
                 "allowlisted path ending in .jpg"
             )
         try:
-            await self.coordinator.client.capture_snapshot(self.serial)
-        except GatewayClientError as error:
+            data = await self._async_capture_snapshot_image()
+            if not usable_image(data):
+                raise GatewayClientError("Gateway did not return a complete JPEG")
+            await self.hass.async_add_executor_job(_atomic_write, filename, data)
+        except (GatewayClientError, OSError) as error:
             raise HomeAssistantError(f"Could not capture snapshot: {error}") from error
-        await self.hass.services.async_call(
-            "camera",
-            "snapshot",
-            {ATTR_ENTITY_ID: self.entity_id, CONF_FILENAME: filename},
-            blocking=True,
-        )
+
+    async def _async_capture_snapshot_image(self) -> bytes:
+        """Fetch the whole-camera image for an explicit fresh save."""
+        return await self.coordinator.client.capture_snapshot(self.serial)
 
     async def async_play_audio(self, filename: str) -> None:
         """Play a short native AAC file from a Home Assistant allowlisted path."""
@@ -1023,11 +1034,11 @@ class EufyGatewaySharedLensCamera(EufyGatewayCamera):
         return await self.coordinator.image_cache.async_image(self.serial, f"snapshot-{self.lens}",
             lambda: self.coordinator.client.shared_lens_snapshot(self.serial, self.lens))
 
-    async def async_capture_snapshot(self, filename: str) -> None:
-        """Require shared admission before the inherited explicit fresh capture."""
+    async def _async_capture_snapshot_image(self) -> bytes:
+        """Fetch only the selected pane from the fresh camera frame."""
         if not self.available:
             raise HomeAssistantError("Select Both view before capturing a shared lens")
-        await super().async_capture_snapshot(filename)
+        return await self.coordinator.client.capture_snapshot(self.serial, lens=self.lens)
 
     async def async_record_clip(self, filename: str, duration: int) -> None:
         """Refuse the full-source gateway clip route for a pane-labelled recording."""
@@ -1517,6 +1528,7 @@ class EufyGatewayEventImage(EufyGatewayEntity, Camera):
         return await self.coordinator.image_cache.async_image(
             self.serial, "event-image",
             lambda: self.coordinator.client.event_image(self.serial),
+            allow_fallback=allow_retained_fallback(self.camera, self.serial),
         )
 
 
@@ -1554,10 +1566,11 @@ def _read_speaker_audio(filename: str) -> bytes:
 
 
 def _live_talkback_camera(camera: dict[str, Any]) -> bool:
-    """Keep native WebRTC detection confined to the opted-in exact C31 class."""
+    """Select WebRTC only for camera models admitted by the gateway's talkback route."""
     return (WebRTCAnswer is not None and WebRTCError is not None
             and camera.get("liveTalkbackEnabled") is True
-            and camera.get("model") == "T817L" and camera.get("deviceType") == 10031)
+            and (camera.get("model"), camera.get("deviceType"))
+            in (("T817L", 10031), ("T8210", 7)))
 
 
 @dataclass
@@ -1570,7 +1583,7 @@ class _LiveTalkbackSession:
 
 
 class EufyGatewayLiveTalkbackCamera(EufyGatewayCamera):
-    """Own native C31 viewer signalling while the gateway owns its media and audio.
+    """Own native viewer signalling while the gateway owns its media and audio.
 
     Normal cameras keep their HLS class. Each HA session maps only to its own
     returned gateway ID. Pending offers and ICE are bounded, and removal closes

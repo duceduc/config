@@ -1,13 +1,15 @@
 # [10:52:1C:62:EC:48]
 substitutions:
   name: security-mdf
+  am2302: 'GPIO3'
 
 <<: !include .base.yaml
 
 packages:
   stats: !include components/stats.yaml
+  am2302: !include components/am2302.yaml
 
-psram:  #neccessary after ESPHome update 2025_11_0
+psram:  #neccessary after 2025-11-0
 
 i2c:
   id: bus_a
@@ -59,30 +61,6 @@ light:
   - platform: binary
     name: light
     output: gpio_3
-
-sensor:
-  - platform: dht
-    model: AM2302
-    update_interval: 15s
-    pin:
-      number: GPIO3
-      allow_other_uses: true
-    temperature:
-      name: Temperature
-      accuracy_decimals: 1
-      filters:
-        - sliding_window_moving_average:
-            window_size: 15
-            send_every: 15
-            send_first_at: 1
-    humidity:
-      name: Humidity
-      accuracy_decimals: 1
-      filters:
-        - sliding_window_moving_average:
-            window_size: 15
-            send_every: 15
-            send_first_at: 1
 
 switch:
   - platform: restart
