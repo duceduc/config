@@ -137,7 +137,7 @@
         {%- set seconds = (now() - states.sensor.washer_status_m.last_changed).seconds -%}
         {%- set hours = seconds / 3600 -%}
         {%- if hours == 1 -%} over an hour ago.
-        {% elif hours | int > 1 %} over {{ hours | int }} hours ago. {% elif seconds == 0 %} seconds ago. {% else %} {{ (seconds // 60) | int }} minutes ago. {% endif %}{% if states.sensor.line_dry_time.state | float == 0 %}Estimated Time to dry could take over 24 hours.
+        {% elif hours | int > 1 %} over {{ hours | int }} hours ago. {% elif seconds == 0 %} seconds ago. {% else %} {{ (seconds // 60) | int }} minutes ago. {% endif %}{% if states.sensor.line_dry_time.state | float > 72000 %}Estimated Time to dry could take over 24 hours.
 
         {% elif (states.sensor.line_dry_time.state|int/60)|int < ((as_timestamp(state_attr('sun.sun','next_setting'))-as_timestamp(now()))/60/60)|int and states.sensor.line_dry_time.state|int+1 > 0 %}You have time to line dry before sunset. Estimated Time to dry is {{(states.sensor.line_dry_time.state|int/60)|round(1)}} hours.
 
