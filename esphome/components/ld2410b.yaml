@@ -8,9 +8,9 @@ uart:
   stop_bits: 1
 
 binary_sensor:
-  - platform: status
+  - platform: status ####   edit to remove
     name: Online
-    id: ink_ha_connected
+    id: system_status
   - platform: ld2410
     has_target:
       name: Presence
@@ -44,7 +44,7 @@ sensor:
     name: Uptime
     id: sys_uptime
     update_interval: 10s
-  - platform: wifi_signal
+  - platform: wifi_signal ####   edit to remove
     name: RSSI
     id: wifi_signal_db
     update_interval: 5s

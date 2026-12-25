@@ -135,6 +135,7 @@ _UNIT_CLASSES: dict[str, str] = {
     "g": "mass",
     "mg": "mass",
     MICROGRAMS: "mass",
+    "mmol/L": "blood_glucose_concentration",
 }
 
 

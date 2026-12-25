@@ -34,7 +34,6 @@ external_components:
       ref: master
     components: [ ld2410 ] # Needs ,uart for sensor to work. Removed for now for updating
 
-
 bluetooth_proxy:
   active: true
 esp32_ble_tracker: # may interfere with wifi. keep numbers low.

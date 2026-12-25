@@ -3,9 +3,10 @@ substitutions:
   name: bt-proxy-livingroom
 
 <<: !include .base.yaml
-<<: !include .base.sensors.yaml
+#<<: !include .base.sensors.yaml
 
 packages:
+  stats: !include components/stats.yaml
   esphome.bluetooth-proxy: github://esphome/bluetooth-proxies/esp32-generic/esp32-generic.yaml@main
 
 captive_portal:

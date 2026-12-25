@@ -24,10 +24,7 @@ esphome:
   project:
     name: Screek.Human Presence Sensor
     version: 1U
-  min_version: 2025.5.1  
-#  platformio_options:
-#    board_build.flash_mode: dio
-#    board_build.f_cpu: 80000000L
+  min_version: 2025.5.1
 
 external_components:
   - source:
@@ -95,7 +92,7 @@ sensor:
     unit_of_measurement: °C
     device_class: TEMPERATURE
     update_interval: 45s
-    entity_category: "diagnostic"
+    entity_category: 'diagnostic'
 
   - platform: uptime
     name: Uptime
@@ -106,7 +103,7 @@ sensor:
     name: wifi signal
     id: wifi_signal_db
     update_interval: 15s
-    entity_category: "diagnostic"
+    entity_category: 'diagnostic'
 
   - platform: template
     id: esp_memory
@@ -115,7 +112,7 @@ sensor:
     lambda: return heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
     unit_of_measurement: 'kB'
     state_class: measurement
-    entity_category: "diagnostic"
+    entity_category: 'diagnostic'
 
 # Master HLK
   - platform: ld2410
