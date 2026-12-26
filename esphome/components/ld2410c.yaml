@@ -37,12 +37,6 @@ sensor:
     id: sys_uptime
     update_interval: 10s
 
-  - platform: wifi_signal # consolidate
-    name: RSSI
-    id: wifi_signal_db
-    update_interval: 5s
-    entity_category: "diagnostic"
-
   - platform: template
     id: esp_memory
     icon: mdi:memory
@@ -75,10 +69,6 @@ sensor:
       name: Sun Light
 
 binary_sensor:
-  - platform: status # consolidate
-    name: Online
-    id: ink_ha_connected
-
   - platform: ld2410
     ld2410_id: ld2410_0
     has_target:

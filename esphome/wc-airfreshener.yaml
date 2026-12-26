@@ -21,10 +21,11 @@ substitutions:
 <<: !include .base.yaml
 
 packages:
-  ld2410c: !include components/ld2410c-gen.yaml
-  airfresh: !include components/airfresh-v2.yaml
+  stats: !include components/stats.yaml
   aht10: !include components/aht10.yaml
   ky038: !include components/ky038.yaml
+  ld2410c: !include components/ld2410c-gen.yaml
+  airfresh: !include components/airfresh-v2.yaml
 
 # This is for ky038
 external_components:

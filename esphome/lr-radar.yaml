@@ -8,9 +8,10 @@ substitutions:
 <<: !include .base.yaml
 
 packages:
+  stats: !include components/stats.yaml
+  adc: !include components/adc.yaml # illuminance
   ld2410c: !include components/ld2410c-gen.yaml
   bme280: !include components/bme280.yaml
-  adc: !include components/adc.yaml # Illuminance
 
 esphome:
   name: $name

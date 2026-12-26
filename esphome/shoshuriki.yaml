@@ -19,6 +19,7 @@ substitutions:
 <<: !include .base.yaml
 
 packages:
+  stats: !include components/stats.yaml
   aht10: !include components/aht10.yaml
 
 i2c: # for aht10

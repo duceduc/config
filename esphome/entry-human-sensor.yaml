@@ -11,6 +11,7 @@ substitutions:
 <<: !include .base.yaml
 
 packages:
+  stats: !include components/stats.yaml
   aht10: !include components/aht10.yaml
 
 esphome:
@@ -75,8 +76,8 @@ binary_sensor:
     has_still_target:
       name: $hlk1 Still Target
 
-  - platform: status # consolidate
-    name: status
+#  - platform: status # consolidate
+#    name: status
 
 sensor:
   - platform: internal_temperature
@@ -92,11 +93,11 @@ sensor:
     id: sys_uptime
     update_interval: 5s
 
-  - platform: wifi_signal # consolidate
-    name: wifi signal
-    id: wifi_signal_db
-    update_interval: 15s
-    entity_category: "diagnostic"
+#  - platform: wifi_signal # consolidate
+#    name: wifi signal
+#    id: wifi_signal_db
+#    update_interval: 15s
+#    entity_category: "diagnostic"
 
   - platform: template
     id: esp_memory

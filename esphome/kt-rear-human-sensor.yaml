@@ -8,6 +8,7 @@ substitutions:
 <<: !include .base.yaml
 
 packages:
+  stats: !include components/stats.yaml
   ld2410c: !include components/ld2410c.yaml
 
 esphome:

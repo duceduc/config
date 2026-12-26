@@ -27,11 +27,11 @@ cards:
           indicator: 'off'
           value: inside
         entities:
-          - entity: sensor.aio_human_sensor_wifi_signal
+          - entity: sensor.aio_human_sensor_rssi
             name: Master room Sensors
           - entity: sensor.bt_proxy_shion_rssi
             name: Shion Room Sensors
-          - entity: sensor.entry_human_sensor_wifi_signal
+          - entity: sensor.entry_human_sensor_rssi
             name: Hallway
           - entity: sensor.kitchen_kt_human_sensor_rssi
             name: Kitchen Human
@@ -118,7 +118,7 @@ cards:
         title: ESP Devices Status
         show_header_toggle: false
         entities:
-          - entity: binary_sensor.aio_human_sensor_status
+          - entity: binary_sensor.aio_human_sensor_online
             name: Master Room
           - entity: binary_sensor.wc_wc_airfreshener_online
             name: Restroom
@@ -128,7 +128,7 @@ cards:
           - type: divider
           - entity: binary_sensor.security_mdf_online
             name: MDF Security
-          - entity: binary_sensor.entry_human_sensor_status
+          - entity: binary_sensor.entry_human_sensor_online
             name: Entry
 
           - type: divider

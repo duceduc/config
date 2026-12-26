@@ -15,14 +15,6 @@ sensor:
     name: Uptime
     id: sys_uptime
     update_interval: 10s
-  - platform: wifi_signal
-    name: RSSI
-    update_interval: 5s
-    filters:
-      - sliding_window_moving_average:
-          window_size: 15
-          send_every: 15
-          send_first_at: 1
 
   - platform: ld2410
     moving_distance:
@@ -42,8 +34,6 @@ sensor:
       disabled_by_default: true
 
 binary_sensor:
-  - platform: status
-    name: Online
   - platform: ld2410
     has_target:
       name: Presence

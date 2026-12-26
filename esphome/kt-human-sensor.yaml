@@ -1,12 +1,13 @@
-# MAC: C4:5B:BE:70:E0:FF 
+# MAC: C4:5B:BE:70:E0:FF
 substitutions:
   name: kt-human-sensor
   temp_offset: '1.5'
   hum_offset: '4'
 
 packages:
-  ld2410c: !include components/ld2410c-gen.yaml
+  stats: !include components/stats.yaml
   aht10: !include components/aht10.yaml
+  ld2410c: !include components/ld2410c-gen.yaml
 
 <<: !include .base.yaml
 

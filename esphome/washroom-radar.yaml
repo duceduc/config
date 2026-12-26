@@ -6,8 +6,9 @@ substitutions:
 <<: !include .base.yaml
 
 packages:
-  ld2410c: !include components/ld2410c-gen.yaml
+  stats: !include components/stats.yaml
   aht10: !include components/aht10.yaml
+  ld2410c: !include components/ld2410c-gen.yaml
 
 esphome:
   name: washroom-radar

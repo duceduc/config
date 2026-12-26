@@ -5,6 +5,7 @@ substitutions:
   hum_offset: '0'
 
 packages:
+  stats: !include components/stats.yaml
   aht10: !include components/aht10.yaml
   ld2410B: !include components/ld2410b.yaml
 

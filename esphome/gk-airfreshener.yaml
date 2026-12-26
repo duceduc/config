@@ -1,7 +1,6 @@
 # MAC: 94:A9:90:6E:9A:B0
 substitutions:
   name: gk-airfreshener
-
   temp_offset: "0"
   hum_offset: "0"
   interval1: "5"
@@ -18,8 +17,9 @@ substitutions:
 <<: !include .base.yaml
 
 packages:
-  ld2410c: !include components/ld2410c-gen.yaml
+  stats: !include components/stats.yaml
   aht10: !include components/aht10.yaml
+  ld2410c: !include components/ld2410c-gen.yaml
 
 i2c: # for aht10
   sda: GPIO5
@@ -36,9 +36,6 @@ uart:
 
 esphome:
   name: $name
-
-#  platformio_options:
-#    board_build.flash_mode: dio
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -96,8 +93,6 @@ binary_sensor:
             id(can_level).publish_state(100);
             global_preferences->sync();
             }
-#  - platform: status
-#    name: status
 
 select:
   - platform: template
