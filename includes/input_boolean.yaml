@@ -79,6 +79,9 @@
     name: Disable Motion Lights
     icon: mdi:lightbulb
 
+  balcony_lights_mode:
+    name: Balcony Lights Mode
+    icon: mdi:lightbulb
 
 
 

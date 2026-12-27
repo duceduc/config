@@ -667,17 +667,18 @@ automation:
           entity_id:
             - cover.fr_curtains
 
+
 # LR swithbot contact sensor button
-  - alias: 'Close Computer Room Curtains'
-    triggers:
-      - trigger: state
-        entity_id: binary_sensor.cr_window_button
-        to: 'on'
-    conditions:
-      - condition: template
-        value_template: "{{ is_state('cover.cr_curtain_lt_curtain', 'open') }}"
-    actions:
-      - action: script.cr_curtains_toggle
+#  - alias: 'Close Computer Room Curtains'
+#    triggers:
+#      - trigger: state
+#        entity_id: binary_sensor.cr_window_button
+#        to: 'on'
+#    conditions:
+#      - condition: template
+#        value_template: "{{ is_state('cover.cr_curtain_lt_curtain', 'open') }}"
+#    actions:
+#      - action: script.cr_curtains_toggle
 
 
 rest_command:

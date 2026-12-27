@@ -84,12 +84,12 @@ template:
 automation:
   - alias: 'Toggle Balcony Light'
     triggers:
-      - entity_id: binary_sensor.lr_window_button
+      - entity_id: binary_sensor.lr_window_button, binary_sensor.cr_window_button
         trigger: state
         to: 'on'
     actions:
-      - action: switch.toggle
-        entity_id: switch.balcony_light
+      - action: script.balcony_lights_mode
+
 
   - alias: 'Charge Balcony Camera'
     triggers:

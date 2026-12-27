@@ -292,10 +292,9 @@
 
 #########################################################
 #
-#             Dining Room Lights Toggle
+#             Toggle Lights
 #
 #########################################################
-
 
   dining_lights_toggle:
     sequence:
@@ -322,9 +321,6 @@
       - service: input_boolean.turn_on
         data:
           entity_id: input_boolean.ceiling_fan_lights
-#      - service: counter.increment
-#        target:
-#          entity_id: counter.dining_lights_toggle
 
   dining_lights_mode_off:
     sequence:
@@ -336,9 +332,17 @@
       - service: input_boolean.turn_off
         data:
           entity_id: input_boolean.ceiling_fan_lights
-#      - service: counter.reset
-#        target:
-#          entity_id: counter.dining_lights_toggle
+
+  balcony_lights_mode:
+    sequence:
+      - service: input_boolean.turn_{{ 'off' if is_state('select.base_guard_mode', 'lights' ) else 'on' }}
+        data:
+          entity_id: input_boolean.balcony_lights_mode
+      - action: select.select_option
+        target:
+          entity_id: select.base_guard_mode
+        data:
+          option: "{{ 'lights' if is_state('input_boolean.balcony_lights_mode', 'on' ) else 'home' }}"
 
 
 #########################################################
