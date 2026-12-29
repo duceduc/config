@@ -60,3 +60,19 @@ get_workouts:
       required: false
       selector:
         date:
+
+get_cycle:
+  fields:
+    config_entry:
+      required: false
+      selector:
+        config_entry:
+          integration: life_dashboard
+    start:
+      required: false
+      selector:
+        date:
+    end:
+      required: false
+      selector:
+        date:

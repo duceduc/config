@@ -181,6 +181,8 @@ def apply_records(pool: dict[str, Any], data: dict[str, Any], *, now: datetime) 
             if not isinstance(entry, dict) or not isinstance(entry.get("uuid"), str):
                 continue
             kind, uuid = entry.get("type"), entry["uuid"]
+            if not isinstance(kind, str):
+                continue
             # A heart rate record is kept whole under its own uuid, samples and all.
             known = hr if kind == HEART_RATE else add.get(kind) if kind in ADDITIVE_SERIES else None
             if known is not None and known.pop(uuid, None) is not None:

@@ -37,6 +37,10 @@ MODEL: Final = "Life Dashboard"
 # Config entry options.
 CONF_MIN_WORKOUT_MINUTES: Final = "min_workout_minutes"
 DEFAULT_MIN_WORKOUT_MINUTES: Final = 0
+# Whether the cycle tracking records are kept (cycle.py). Off until it is turned on: they are
+# as sensitive as health data gets, and an update must not start keeping them by itself.
+CONF_KEEP_CYCLE_RECORDS: Final = "keep_cycle_records"
+DEFAULT_KEEP_CYCLE_RECORDS: Final = False
 
 # Where to get the app, linked from the pairing dialog and from the repair for a phone that
 # has not sent anything yet. The place goes into the store links' campaign, so the stores'

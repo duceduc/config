@@ -36,6 +36,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -52,12 +53,14 @@ from . import min_workout_minutes
 from .const import (
     CONF_BASE_URL,
     CONF_CLOUDHOOK_URL,
+    CONF_KEEP_CYCLE_RECORDS,
     CONF_MIN_WORKOUT_MINUTES,
     CONF_PLATFORM,
     CONF_SECRET,
     CONF_TAKE_OVER,
     CONF_URL_CHOICE,
     CONF_WEBHOOK_ID,
+    DEFAULT_KEEP_CYCLE_RECORDS,
     DEFAULT_MIN_WORKOUT_MINUTES,
     DEFAULT_NAME,
     DOMAIN,
@@ -68,7 +71,7 @@ from .const import (
     store_links,
 )
 from .pairing import by_hand_markup, layout_markup, pairing_url, qr_markup
-from .statistics import async_orphaned_histories
+from .statistics import async_orphaned_histories, keep_cycle_records
 from .writeback import (
     CONF_BODY_POSITION,
     CONF_DIASTOLIC,
@@ -452,8 +455,8 @@ def _minutes_selector() -> NumberSelector:
 
 
 def _options_schema(own: list[str]) -> vol.Schema:
-    """The shortest workout, then one collapsed section per type; entity pickers without
-    a device class filter.
+    """The shortest workout and Keep cycle tracking records, then one collapsed section per
+    type; entity pickers without a device class filter.
 
     No device class filter on purpose: a scale integration's weight may carry none,
     and a filter would hide exactly the entity the user came for. The unit is checked
@@ -468,7 +471,11 @@ def _options_schema(own: list[str]) -> vol.Schema:
     fields: dict[Any, Any] = {
         vol.Optional(
             CONF_MIN_WORKOUT_MINUTES, default=DEFAULT_MIN_WORKOUT_MINUTES
-        ): _minutes_selector()
+        ): _minutes_selector(),
+        # Off until it is turned on (cycle.py).
+        vol.Optional(
+            CONF_KEEP_CYCLE_RECORDS, default=DEFAULT_KEEP_CYCLE_RECORDS
+        ): BooleanSelector(),
     }
     for kind in WRITEBACK_TYPES:
         inner: dict[Any, Any] = {vol.Optional(role): picker for role in _ROLES[kind]}
@@ -581,6 +588,9 @@ class WritebackOptionsFlow(OptionsFlowWithReload):
                         CONF_MIN_WORKOUT_MINUTES: int(
                             user_input.get(CONF_MIN_WORKOUT_MINUTES, DEFAULT_MIN_WORKOUT_MINUTES)
                         ),
+                        CONF_KEEP_CYCLE_RECORDS: bool(
+                            user_input.get(CONF_KEEP_CYCLE_RECORDS, DEFAULT_KEEP_CYCLE_RECORDS)
+                        ),
                         OPTION_WRITEBACK: mapping,
                     }
                 )
@@ -590,6 +600,7 @@ class WritebackOptionsFlow(OptionsFlowWithReload):
             if user_input is not None
             else {
                 CONF_MIN_WORKOUT_MINUTES: min_workout_minutes(self.config_entry),
+                CONF_KEEP_CYCLE_RECORDS: keep_cycle_records(self.config_entry),
                 **(self.config_entry.options.get(OPTION_WRITEBACK) or {}),
             }
         )
@@ -601,13 +612,17 @@ class WritebackOptionsFlow(OptionsFlowWithReload):
         )
 
     async def async_step_iphone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """An iPhone has no Receive: only the shortest workout, and the mapping is kept."""
+        """An iPhone has no Receive: only the shortest workout and Keep cycle tracking records,
+        and the mapping is kept."""
         if user_input is not None:
             return self.async_create_entry(
                 data={
                     **self.config_entry.options,
                     CONF_MIN_WORKOUT_MINUTES: int(
                         user_input.get(CONF_MIN_WORKOUT_MINUTES, DEFAULT_MIN_WORKOUT_MINUTES)
+                    ),
+                    CONF_KEEP_CYCLE_RECORDS: bool(
+                        user_input.get(CONF_KEEP_CYCLE_RECORDS, DEFAULT_KEEP_CYCLE_RECORDS)
                     ),
                 }
             )
@@ -616,11 +631,19 @@ class WritebackOptionsFlow(OptionsFlowWithReload):
                 vol.Optional(
                     CONF_MIN_WORKOUT_MINUTES, default=DEFAULT_MIN_WORKOUT_MINUTES
                 ): _minutes_selector(),
+                # Off until it is turned on (cycle.py).
+                vol.Optional(
+                    CONF_KEEP_CYCLE_RECORDS, default=DEFAULT_KEEP_CYCLE_RECORDS
+                ): BooleanSelector(),
             }
         )
         return self.async_show_form(
             step_id="iphone",
             data_schema=self.add_suggested_values_to_schema(
-                schema, {CONF_MIN_WORKOUT_MINUTES: min_workout_minutes(self.config_entry)}
+                schema,
+                {
+                    CONF_MIN_WORKOUT_MINUTES: min_workout_minutes(self.config_entry),
+                    CONF_KEEP_CYCLE_RECORDS: keep_cycle_records(self.config_entry),
+                },
             ),
         )
