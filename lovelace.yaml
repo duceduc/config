@@ -56,6 +56,8 @@
         type: module
       - url: /local/custom_ui/ha-snow-lights.js?v=2
         type: module
+      - url: /local/custom_ui/headache_insights.js?v=1
+        type: module
 
 
       - url: /local/custom_ui/vertical-stack-in-card.js?v=3

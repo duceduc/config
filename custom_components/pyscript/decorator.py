@@ -16,6 +16,7 @@ from .decorator_abc import (
     Decorator,
     DecoratorManager,
     DecoratorManagerStatus,
+    DecoratorSpec,
     DispatchData,
     TriggerHandlerDecorator,
     WaitUntilDecorator,
@@ -26,6 +27,12 @@ from .logbook import RUNNING_EVENT_FUNC_ARGS
 from .state import State
 
 _LOGGER = logging.getLogger(__name__)
+
+LEGACY_WAIT_UNTIL_ARG_ALIASES = {
+    "mqtt_trigger_encoding": "encoding",
+    "webhook_local_only": "local_only",
+    "webhook_methods": "methods",
+}
 
 LEGACY_WAIT_UNTIL_ARGS = [
     "state_trigger",
@@ -102,9 +109,8 @@ class DecoratorRegistry:
                 args = []
                 kwargs = {}
 
-            decorator = know_decorator(args, kwargs)
-            decorator.set_origin(ast_ctx, dec_expr)
-            return decorator
+            spec = DecoratorSpec.from_ast(ast_ctx, know_decorator, args, kwargs, node=dec_expr)
+            return spec.create_decorator()
 
         return None
 
@@ -112,15 +118,22 @@ class DecoratorRegistry:
     async def wait_until(cls, ast_ctx: AstEval, *args: Any, **kwargs: Any) -> Any:
         """Build a temporary decorator manager that waits until one of trigger decorators fires."""
 
+        kwargs = kwargs.copy()
+        for alias, name in LEGACY_WAIT_UNTIL_ARG_ALIASES.items():
+            if alias in kwargs:
+                if name in kwargs:
+                    raise TypeError(f"task.wait_until() got multiple values for argument '{name}'")
+                kwargs[name] = kwargs.pop(alias)
+
         if len(args) > 0:
             # Preserve legacy positional arguments for now; reject them in a future release.
             ast_ctx.get_logger().warning(
                 "Ambiguous positional arguments in task.wait_until%s; use keyword arguments instead",
                 args,
             )
-            kwargs = kwargs.copy()
             for i, arg in enumerate(args):
                 key = LEGACY_WAIT_UNTIL_ARGS[i]
+                key = LEGACY_WAIT_UNTIL_ARG_ALIASES.get(key, key)
                 if key in kwargs:
                     raise TypeError(f"task.wait_until() got multiple values for argument '{key}'")
                 kwargs[key] = arg
@@ -155,9 +168,8 @@ class DecoratorRegistry:
                 if key in kwargs:
                     dec_kwargs[key] = kwargs[key]
                     found_args.add(key)
-            dec = dec_class(dec_args, dec_kwargs)
-            dec.set_origin(ast_ctx)
-            dm.add(dec)
+            spec = DecoratorSpec.from_ast(ast_ctx, dec_class, dec_args, dec_kwargs)
+            dm.add(spec.create_decorator())
 
         unknown_args = set(kwargs.keys()).difference(found_args)
         if unknown_args:
@@ -269,6 +281,21 @@ class FunctionDecoratorManager(DecoratorManager):
         self.func_var_finalizer = weakref.finalize(eval_func_var, on_func_var_deleted)
         self.func_var_finalizer.atexit = False
 
+    async def start(self) -> None:
+        """Start all decorators, unless the function is no longer referenced."""
+        # the finalizer runs as soon as the function is deleted, while its callback waits for the loop
+        if not self.func_var_finalizer.alive:
+            self.logger.warning(
+                "function '%s' (%s line %d) is no longer referenced (redefined or deleted), "
+                "so its triggers and services won't start",
+                self.eval_func.name,
+                self.eval_func.source.location(),
+                self.eval_func.func_def.lineno,
+            )
+            self.update_status(DecoratorManagerStatus.INVALID)
+            return
+        await super().start()
+
     async def _call(self, data: DispatchData) -> None:
         handlers = self.get_decorators(CallHandlerDecorator)
         result_handlers = self.get_decorators(CallResultHandlerDecorator)
@@ -342,7 +369,6 @@ class FunctionDecoratorManager(DecoratorManager):
             name=f"{self.eval_func.global_ctx_name}.{self.eval_func.name}",
         )
         action_ast_ctx.owner_global_ctx = self.owner_global_ctx
-        Function.install_ast_funcs(action_ast_ctx)
         data.call_ast_ctx = action_ast_ctx
 
         # Create new HASS Context with incoming as parent

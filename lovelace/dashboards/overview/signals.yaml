@@ -139,6 +139,7 @@ cards:
           - entity: binary_sensor.bt_proxy_computer_online
             name: Computer Room
 
+      - type: custom:headache-insights-card
 
       - type: statistics-graph
         title: Heart rate Duc
@@ -150,7 +151,6 @@ cards:
           - max
         period:
           hour: 1
-
 
 
 #      - type: custom:bar-card
