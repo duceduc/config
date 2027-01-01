@@ -37,8 +37,10 @@ records. When it is there it goes before what the records add up to, for the act
 calories and for the distance with the pace or speed that follow from it.
 
 Pace, speed and cadence are over the time the workout was going: the session's length
-without its pauses and rests, which the recording app writes as segments inside the session
-(Android only). A runner who stood still at a traffic light gets the pace the watch shows.
+without its pauses and rests. On Android the recording app writes those as segments inside
+the session; an app that sends `active_duration_seconds` says how long the session was going
+without its pauses, which is the only way an iPhone can. A runner who stood still at a traffic
+light gets the pace the watch shows.
 
 Nothing here imports from Home Assistant.
 """
@@ -682,13 +684,26 @@ def _paused_seconds(record: dict[str, Any], segments: list[Any]) -> float:
     return total
 
 
+def _sent_pause_seconds(record: dict[str, Any]) -> float:
+    """How long the session was paused by its own `active_duration_seconds`: what is left
+    of `duration_seconds`. 0 when either is missing or cannot be right, such as more active
+    time than the session is long."""
+    active = _number(record.get("active_duration_seconds"))
+    length = _number(record.get("duration_seconds"))
+    if active is None or length is None or not 0 < active < length:
+        return 0.0
+    return length - active
+
+
 def summarize_exercise(record: dict[str, Any]) -> dict[str, Any]:
     """Laps and sets of an exercise record, as the few numbers a workout keeps of them.
 
     laps and lap_meters (the sum of the laps that have a length); sets, the segments that
     are not a rest or a pause, with their repetitions, in total and per exercise type;
-    paused_minutes, the time the rests and pauses cover. And the session's own `kcal` and
-    `meters`, when they say something that can be used.
+    paused_minutes, the time the rests and pauses cover, or the pauses by the session's own
+    `active_duration_seconds` when that is more: the segments also know the rests, which that
+    field leaves in. And the session's own `kcal` and `meters`, when they say something that
+    can be used.
     """
     summary: dict[str, Any] = {}
     for name, limit in SESSION_FIGURES.items():
@@ -703,6 +718,7 @@ def summarize_exercise(record: dict[str, Any]) -> dict[str, Any]:
             if meters:
                 summary["lap_meters"] = sum(meters)
 
+    paused = _sent_pause_seconds(record)
     segments = record.get("segments")
     if isinstance(segments, list):
         exercises: dict[str, list[int]] = {}
@@ -727,6 +743,7 @@ def summarize_exercise(record: dict[str, Any]) -> dict[str, Any]:
             listed = [[code, n, reps] for code, (n, reps) in exercises.items() if code]
             if listed:
                 summary["exercises"] = listed[:MAX_EXERCISES]
-        if (paused := _paused_seconds(record, segments)) > 0:
-            summary["paused_minutes"] = paused / 60
+        paused = max(paused, _paused_seconds(record, segments))
+    if paused > 0:
+        summary["paused_minutes"] = paused / 60
     return summary

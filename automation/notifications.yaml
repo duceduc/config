@@ -9,7 +9,6 @@
     - trigger: state
       entity_id:
         - sensor.az_switchbot_sensor
-        - sensor.az_wobble_chair
         - sensor.az_eufy_s3
         - sensor.az_glinet_mt6000
       not_to:

@@ -87,8 +87,9 @@ class Workout:
     #: active kcal and meters. They go before what the records add up to.
     kcal: float | None = None
     meters: float | None = None
-    #: The minutes of the session its pause and rest segments cover, which pace, speed and
-    #: cadence leave out. None when the app wrote none, as the iPhone never does.
+    #: The minutes of the session its pause and rest segments cover, or its length without
+    #: its own active duration, which pace, speed and cadence leave out. None when the app
+    #: sent neither.
     paused_minutes: float | None = None
 
     @property
